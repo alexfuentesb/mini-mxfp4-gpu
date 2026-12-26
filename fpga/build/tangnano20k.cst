@@ -1,0 +1,85 @@
+// =============================================================================
+// tangnano20k.cst — Verified Physical Constraints for Sipeed Tang Nano 20K
+// Target Device: GW2AR-LV18QN88C8/I7 (nextpnr-himbaechel family GW2A-18C)
+// Verified against official Sipeed Tang Nano 20K pinout diagram & Apicula CST.
+// =============================================================================
+
+// 27 MHz Onboard Crystal Clock
+IO_LOC  "clk_27m" 4;
+IO_PORT "clk_27m" IO_TYPE=LVCMOS33 PULL_MODE=NONE;
+CLOCK_LOC "clk_27m" BUFG;
+
+// Onboard Buttons (S1 = Reset, S2 = Mode Mirror, active-high when pressed)
+IO_LOC  "rst_btn" 88;
+IO_PORT "rst_btn" IO_TYPE=LVCMOS33 PULL_MODE=DOWN;
+IO_LOC  "key_s2" 87;
+IO_PORT "key_s2" IO_TYPE=LVCMOS33 PULL_MODE=DOWN;
+
+// Onboard BL616 USB-C UART
+IO_LOC  "uart_tx" 69;
+IO_PORT "uart_tx" IO_TYPE=LVCMOS33 PULL_MODE=NONE DRIVE=8;
+IO_LOC  "uart_rx" 70;
+IO_PORT "uart_rx" IO_TYPE=LVCMOS33 PULL_MODE=UP;
+
+// Onboard HDMI Connector True Differential Pairs (Bank 5, TLVDS_OBUF)
+IO_LOC  "tmds_clk_p" 33;
+IO_PORT "tmds_clk_p" IO_TYPE=LVDS25 PULL_MODE=NONE;
+IO_LOC  "tmds_clk_n" 34;
+IO_PORT "tmds_clk_n" IO_TYPE=LVDS25 PULL_MODE=NONE;
+
+IO_LOC  "tmds_d_p[0]" 35;
+IO_PORT "tmds_d_p[0]" IO_TYPE=LVDS25 PULL_MODE=NONE;
+IO_LOC  "tmds_d_n[0]" 36;
+IO_PORT "tmds_d_n[0]" IO_TYPE=LVDS25 PULL_MODE=NONE;
+
+IO_LOC  "tmds_d_p[1]" 37;
+IO_PORT "tmds_d_p[1]" IO_TYPE=LVDS25 PULL_MODE=NONE;
+IO_LOC  "tmds_d_n[1]" 38;
+IO_PORT "tmds_d_n[1]" IO_TYPE=LVDS25 PULL_MODE=NONE;
+
+IO_LOC  "tmds_d_p[2]" 39;
+IO_PORT "tmds_d_p[2]" IO_TYPE=LVDS25 PULL_MODE=NONE;
+IO_LOC  "tmds_d_n[2]" 40;
+IO_PORT "tmds_d_n[2]" IO_TYPE=LVDS25 PULL_MODE=NONE;
+
+// Onboard 6 User LEDs (Active-Low)
+IO_LOC  "led_n[0]" 15;
+IO_PORT "led_n[0]" IO_TYPE=LVCMOS33 PULL_MODE=NONE DRIVE=8;
+IO_LOC  "led_n[1]" 16;
+IO_PORT "led_n[1]" IO_TYPE=LVCMOS33 PULL_MODE=NONE DRIVE=8;
+IO_LOC  "led_n[2]" 17;
+IO_PORT "led_n[2]" IO_TYPE=LVCMOS33 PULL_MODE=NONE DRIVE=8;
+IO_LOC  "led_n[3]" 18;
+IO_PORT "led_n[3]" IO_TYPE=LVCMOS33 PULL_MODE=NONE DRIVE=8;
+IO_LOC  "led_n[4]" 19;
+IO_PORT "led_n[4]" IO_TYPE=LVCMOS33 PULL_MODE=NONE DRIVE=8;
+IO_LOC  "led_n[5]" 20;
+IO_PORT "led_n[5]" IO_TYPE=LVCMOS33 PULL_MODE=NONE DRIVE=8;
+
+// =============================================================================
+// Carrier PCB External Physical UI (100% Conflict-Free 3.3V Header GPIOs)
+// =============================================================================
+
+// Quadrature Rotary Encoder — J5 (Left Header) Pins 1, 2, 3
+IO_LOC  "enc_a" 73;
+IO_PORT "enc_a" IO_TYPE=LVCMOS33 PULL_MODE=UP;
+IO_LOC  "enc_b" 74;
+IO_PORT "enc_b" IO_TYPE=LVCMOS33 PULL_MODE=UP;
+IO_LOC  "enc_sw_n" 75;
+IO_PORT "enc_sw_n" IO_TYPE=LVCMOS33 PULL_MODE=UP;
+
+// Tactile Mode & Slow-Mo Step Buttons — J5 (Left Header) Pins 8, 9
+IO_LOC  "btn_mode_n" 27;
+IO_PORT "btn_mode_n" IO_TYPE=LVCMOS33 PULL_MODE=UP;
+IO_LOC  "btn_step_n" 28;
+IO_PORT "btn_step_n" IO_TYPE=LVCMOS33 PULL_MODE=UP;
+
+// 4x4 WS2812B RGB LED Matrix 1-Wire Data — J6 (Right Header) Pin 3 (next to 5V/GND)
+IO_LOC  "led_data" 76;
+IO_PORT "led_data" IO_TYPE=LVCMOS33 PULL_MODE=NONE DRIVE=8;
+
+// Standalone 0.96" SSD1306 I2C OLED Header — J6 (Right Header) Pins 17, 18 (hardware open-drain!)
+IO_LOC  "oled_scl" 72;
+IO_PORT "oled_scl" IO_TYPE=LVCMOS33 PULL_MODE=UP DRIVE=8 OPEN_DRAIN=ON;
+IO_LOC  "oled_sda" 71;
+IO_PORT "oled_sda" IO_TYPE=LVCMOS33 PULL_MODE=UP DRIVE=8 OPEN_DRAIN=ON;

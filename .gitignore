@@ -14,3 +14,19 @@ test/gate_level_netlist.v
 .venv/
 __pycache__/
 *.pyc
+
+# Phase 5A FPGA build & simulation temporaries (keep mxfp4_tang20k.fs & pnr_report.json)
+fpga/build/.tools/
+fpga/build/*.syn.json
+fpga/build/*.pnr.json
+fpga/build/*.log
+fpga/sim/sim_build/
+fpga/sim/__pycache__/
+fpga/sim/*.vvp
+fpga/sim/results.xml
+
+# Phase 5B KiCad local session / backup files
+pcb/*.kicad_prl
+pcb/*-backups/
+pcb/fp-info-cache
+pcb/export/gerbers/
