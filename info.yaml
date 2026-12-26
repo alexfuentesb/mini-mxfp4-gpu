@@ -1,56 +1,60 @@
 # Tiny Tapeout project information
 project:
-  title:        ""      # Project title
-  author:       ""      # Your name
-  discord:      ""      # Your discord username, for communication and automatically assigning you a Tapeout role (optional)
-  description:  ""      # One line description of what your project does
-  language:     "Verilog" # other examples include SystemVerilog, Amaranth, VHDL, etc
-  clock_hz:     0       # Clock frequency in Hz (or 0 if not applicable)
+  title:        "Mini MXFP4 Systolic Tensor Core"
+  author:       "Alex Fuentes"
+  discord:      ""
+  description:  "2x2 output-stationary OCP MXFP4 (E2M1 + E8M0) systolic tensor core accelerator"
+  language:     "Verilog"
+  clock_hz:     50000000
 
   # How many tiles your design occupies? A single tile is about 202x155 uM.
-  tiles: "1x1"          # Valid values: 1x1, 1x2, 2x2, 3x2, 4x2, 6x2, 8x2, 3x4, 4x4, 5x4, 6x4 or 8x4
+  tiles: "2x2"          # Valid values: 1x1, 1x2, 2x2, 3x2, 4x2, 6x2, 8x2, 3x4, 4x4, 5x4, 6x4 or 8x4
 
   # Your top module name must start with "tt_um_". Make it unique by including your github username:
-  top_module:  "tt_um_example"
+  top_module:  "tt_um_alexfuentesb_mxfp4_gpu"
 
   # List your project's source files here.
   # Source files must be in ./src and you must list each source file separately, one per line.
   # Don't forget to also update `PROJECT_SOURCES` in test/Makefile.
   source_files:
+    - "mxfp4_mac.v"
+    - "systolic_array.v"
+    - "scale_unit.v"
+    - "stream_ctrl.v"
     - "project.v"
 
 # The pinout of your project. Leave unused pins blank. DO NOT delete or add any pins.
 # This section is for the datasheet/website. Use descriptive names (e.g., RX, TX, MOSI, SCL, SEG_A, etc.).
 pinout:
   # Inputs
-  ui[0]: ""
-  ui[1]: ""
-  ui[2]: ""
-  ui[3]: ""
-  ui[4]: ""
-  ui[5]: ""
-  ui[6]: ""
-  ui[7]: ""
+  ui[0]: "DATA_IN[0] / A0[0] / W0[0] / BYTE_HI"
+  ui[1]: "DATA_IN[1] / A0[1] / W0[1] / PE_SEL[0]"
+  ui[2]: "DATA_IN[2] / A0[2] / W0[2] / PE_SEL[1]"
+  ui[3]: "DATA_IN[3] / A0[3] / W0[3]"
+  ui[4]: "DATA_IN[4] / A1[0] / W1[0]"
+  ui[5]: "DATA_IN[5] / A1[1] / W1[1]"
+  ui[6]: "DATA_IN[6] / A1[2] / W1[2]"
+  ui[7]: "DATA_IN[7] / A1[3] / W1[3]"
 
   # Outputs
-  uo[0]: ""
-  uo[1]: ""
-  uo[2]: ""
-  uo[3]: ""
-  uo[4]: ""
-  uo[5]: ""
-  uo[6]: ""
-  uo[7]: ""
+  uo[0]: "DATA_OUT[0]"
+  uo[1]: "DATA_OUT[1]"
+  uo[2]: "DATA_OUT[2]"
+  uo[3]: "DATA_OUT[3]"
+  uo[4]: "DATA_OUT[4]"
+  uo[5]: "DATA_OUT[5]"
+  uo[6]: "DATA_OUT[6]"
+  uo[7]: "DATA_OUT[7]"
 
   # Bidirectional pins
-  uio[0]: ""
-  uio[1]: ""
-  uio[2]: ""
-  uio[3]: ""
-  uio[4]: ""
-  uio[5]: ""
-  uio[6]: ""
-  uio[7]: ""
+  uio[0]: "CMD[0] (in)"
+  uio[1]: "CMD[1] (in)"
+  uio[2]: "CMD[2] (in)"
+  uio[3]: "OUT_MODE (in: 0=Q12.4, 1=INT8)"
+  uio[4]: "BUSY (out)"
+  uio[5]: "RESULT_VALID (out)"
+  uio[6]: "SAT_FLAG (out)"
+  uio[7]: "NAN_FLAG (out)"
 
 # Do not change!
 yaml_version: 6

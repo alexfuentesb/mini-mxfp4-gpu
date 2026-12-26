@@ -1,42 +1,21 @@
 ![](../../workflows/gds/badge.svg) ![](../../workflows/docs/badge.svg) ![](../../workflows/test/badge.svg) ![](../../workflows/fpga/badge.svg)
 
-# Tiny Tapeout Verilog Project Template
+# Mini MXFP4 Systolic Tensor Core
 
-- [Read the documentation for project](docs/info.md)
+A synthesizable **OCP Microscaling FP4 (`MXFP4`)** 2×2 output-stationary systolic tensor core built for **Tiny Tapeout IHP (`ihp-sg13cmos5l`, 130 nm CMOS, `2x2` tiles @ 50 MHz)**.
 
-## What is Tiny Tapeout?
+- [Architecture Specification](docs/ARCHITECTURE.md)
+- [Tiny Tapeout Datasheet](docs/info.md)
+- [Interactive Real-RTL Visual Demo](demo/README.md) (`demo/index.html`)
+- [Interactive 3D GDSII Silicon Viewer](https://alexfuentesb.github.io/mini-mxfp4-gpu/)
 
-Tiny Tapeout is an educational project that aims to make it easier and cheaper than ever to get your digital and analog designs manufactured on a real chip.
+## Architecture Highlights
+- **Top module:** `tt_um_alexfuentesb_mxfp4_gpu` (strict Verilog-2005, zero latches, Verilator lint-clean)
+- **Arithmetic:** Exact `E2M1` (`±0..±6`) × `E2M1` → saturating 16-bit signed `Q2` accumulation inside each PE (`mxfp4_mac.v`) with zero intermediate rounding error across arbitrary `K = 1..32+` blocks
+- **Systolic Dataflow:** 2×2 output-stationary mesh (`systolic_array.v`) with built-in Row-1 & Column-1 1-cycle hardware skew registers
+- **Shared Block Scaling:** 2-stage pipelined OCP `E8M0` exponent scaler (`scale_unit.v`) with IEEE-754 Round-to-Nearest-Even (RNE), signed saturation, `0xFF` NaN propagation, and selectable **Q12.4 (16-bit little-endian)** or **INT8** readout
+- **FPGA Ready:** Clean separation between core arithmetic (`mxfp4_mac.v`, `systolic_array.v`, `scale_unit.v`) and the Tiny Tapeout pin streaming controller (`stream_ctrl.v`, `project.v`)
 
-To learn more and get started, visit https://tinytapeout.com.
-
-## Set up your Verilog project
-
-1. Add your Verilog files to the `src` folder.
-2. Edit the [info.yaml](info.yaml) and update information about your project, paying special attention to the `source_files` and `top_module` properties. If you are upgrading an existing Tiny Tapeout project, check out our [online info.yaml migration tool](https://tinytapeout.github.io/tt-yaml-upgrade-tool/).
-3. Edit [docs/info.md](docs/info.md) and add a description of your project.
-4. Adapt the testbench to your design. See [test/README.md](test/README.md) for more information.
-
-The GitHub action will automatically build the ASIC files using [LibreLane](https://www.zerotoasiccourse.com/terminology/librelane/).
-
-## Enable GitHub actions to build the results page
-
-- [Enabling GitHub Pages](https://tinytapeout.com/faq/#my-github-action-is-failing-on-the-pages-part)
-
-## Resources
-
-- [FAQ](https://tinytapeout.com/faq/)
-- [Digital design lessons](https://tinytapeout.com/digital_design/)
-- [Learn how semiconductors work](https://tinytapeout.com/siliwiz/)
-- [Join the community](https://tinytapeout.com/discord)
-- [Build your design locally](https://www.tinytapeout.com/guides/local-hardening/)
-
-## What next?
-
-- [Submit your design to the next shuttle](https://app.tinytapeout.com/).
-- Edit [this README](README.md) and explain your design, how it works, and how to test it.
-- Share your project on your social network of choice:
-  - LinkedIn [#tinytapeout](https://www.linkedin.com/search/results/content/?keywords=%23tinytapeout) [@TinyTapeout](https://www.linkedin.com/company/100708654/)
-  - Mastodon [#tinytapeout](https://chaos.social/tags/tinytapeout) [@matthewvenn](https://chaos.social/@matthewvenn)
-  - X (formerly Twitter) [#tinytapeout](https://twitter.com/hashtag/tinytapeout) [@tinytapeout](https://twitter.com/tinytapeout)
-  - Bluesky [@tinytapeout.com](https://bsky.app/profile/tinytapeout.com)
+## Verification & Real-RTL Workloads
+- **Unit & Pin-Level Tests:** 256/256 exhaustive `E2M1` MAC products, accumulator saturation, 2,558 pipelined `scale_unit` corner vectors, directed edge cases, OCP `K=32` & tiled `K=64` GEMMs, and 120 randomized matmuls verified bit-for-bit against `test/golden_mxfp4.py`.
+- **Real-RTL Visual Demo (`demo/index.html`):** Runs 2D Sobel Edge Detection (98 tiles, 27.59 dB PSNR, 0.9984 cosine similarity vs FP32) and a 2-layer `64→16→10` quantized MLP digit classifier (105 tiles, 10/10 = 100% accuracy matching FP32) strictly through simulated Verilog RTL via `cocotb`.
