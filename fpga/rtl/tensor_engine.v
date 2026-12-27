@@ -42,6 +42,8 @@ module tensor_engine #(
     input  wire [11:0] vid_out_addr,
     input  wire        vid_out_bank,
     output wire [7:0]  vid_out_data,
+    // Synchronized HDMI VSYNC bank-acknowledgment (clk_sys domain: currently displayed bank)
+    input  wire        disp_bank_ack_i,
     // Live telemetry & status (clk_sys domain)
     output reg         ready_out_bank_o,
     output reg  [23:0] frame_cycles_o,
@@ -131,6 +133,9 @@ module tensor_engine #(
     );
 
     // Double-buffered 64x64 Output Framebuffer BSRAM (8192 x 8-bit)
+    // write_bank is strictly the opposite of ready_out_bank_o, and ST_WAIT_VSYNC holds until
+    // HDMI latches ready_out_bank_o at VSYNC (disp_bank_ack_i == ready_out_bank_o) so we NEVER
+    // overwrite the actively scanned-out HDMI bank!
     reg         out_fb_we;
     reg  [11:0] out_fb_wa;
     reg  [7:0]  out_fb_wd;
@@ -347,24 +352,25 @@ module tensor_engine #(
     // -------------------------------------------------------------------------
     // 6. Main Scheduler FSM (Conv2D 64x64 + MLP 64->16->10)
     // -------------------------------------------------------------------------
-    localparam [3:0] ST_INIT_IMG    = 4'd0;
-    localparam [3:0] ST_FRAME_START = 4'd1;
-    localparam [3:0] ST_FETCH_PATCH = 4'd2;
-    localparam [3:0] ST_CONV_STEP   = 4'd3;
-    localparam [3:0] ST_CONV_FLUSH  = 4'd4;
-    localparam [3:0] ST_CONV_SCALE  = 4'd5;
-    localparam [3:0] ST_MLP_L1_PRE  = 4'd6;
-    localparam [3:0] ST_MLP_L1_STEP = 4'd7;
-    localparam [3:0] ST_MLP_L1_FL   = 4'd8;
-    localparam [3:0] ST_MLP_L1_SC   = 4'd9;
-    localparam [3:0] ST_MLP_L2_PRE  = 4'd10;
-    localparam [3:0] ST_MLP_L2_STEP = 4'd11;
-    localparam [3:0] ST_MLP_L2_FL   = 4'd12;
-    localparam [3:0] ST_MLP_L2_SC   = 4'd13;
-    localparam [3:0] ST_MLP_FINISH  = 4'd14;
-    localparam [3:0] ST_FRAME_DONE  = 4'd15;
+    localparam [4:0] ST_INIT_IMG    = 5'd0;
+    localparam [4:0] ST_FRAME_START = 5'd1;
+    localparam [4:0] ST_FETCH_PATCH = 5'd2;
+    localparam [4:0] ST_CONV_STEP   = 5'd3;
+    localparam [4:0] ST_CONV_FLUSH  = 5'd4;
+    localparam [4:0] ST_CONV_SCALE  = 5'd5;
+    localparam [4:0] ST_MLP_L1_PRE  = 5'd6;
+    localparam [4:0] ST_MLP_L1_STEP = 5'd7;
+    localparam [4:0] ST_MLP_L1_FL   = 5'd8;
+    localparam [4:0] ST_MLP_L1_SC   = 5'd9;
+    localparam [4:0] ST_MLP_L2_PRE  = 5'd10;
+    localparam [4:0] ST_MLP_L2_STEP = 5'd11;
+    localparam [4:0] ST_MLP_L2_FL   = 5'd12;
+    localparam [4:0] ST_MLP_L2_SC   = 5'd13;
+    localparam [4:0] ST_MLP_FINISH  = 5'd14;
+    localparam [4:0] ST_FRAME_DONE  = 5'd15;
+    localparam [4:0] ST_WAIT_VSYNC  = 5'd16;
 
-    reg [3:0]  state;
+    reg [4:0]  state;
     reg [5:0]  tile_y;         // 0..63
     reg [3:0]  tile_x4;        // 0..15 (4 pixels per tile: x = tile_x4*4 + 0..3)
     reg [4:0]  fetch_idx;      // 0..18 (18 reads + 1 cycle latency)
@@ -524,7 +530,8 @@ module tensor_engine #(
             nan_latch_o  <= sc_nan_out;
 
             // Count compute cycles while actively running a frame
-            if (state != ST_INIT_IMG && state != ST_FRAME_START && state != ST_FRAME_DONE) begin
+            if (state != ST_INIT_IMG && state != ST_FRAME_START &&
+                state != ST_FRAME_DONE && state != ST_WAIT_VSYNC) begin
                 cyc_accum <= cyc_accum + 24'd1;
             end
 
@@ -869,10 +876,23 @@ module tensor_engine #(
                     end
 
                     ST_FRAME_DONE: begin
-                        frame_cycles_o   <= cyc_accum;
-                        ready_out_bank_o <= ~ready_out_bank_o;
-                        frame_done_o     <= 1'b1;
-                        state            <= ST_FRAME_START;
+                        frame_cycles_o <= cyc_accum;
+                        frame_done_o   <= 1'b1;
+                        if (cur_mode == 3'd4) begin
+                            // MLP mode does not touch out_fb -> run continuously without VSYNC wait
+                            state <= ST_FRAME_START;
+                        end else begin
+                            ready_out_bank_o <= ~ready_out_bank_o;
+                            state            <= ST_WAIT_VSYNC;
+                        end
+                    end
+
+                    ST_WAIT_VSYNC: begin
+                        // Wait until HDMI VSYNC swaps vid_bank_latched to ready_out_bank_o so the
+                        // old bank is 100% idle before overwriting (wake immediately on MLP switch!)
+                        if (disp_bank_ack_i == ready_out_bank_o || mode_i == 3'd4) begin
+                            state <= ST_FRAME_START;
+                        end
                     end
 
                     default: state <= ST_FRAME_START;

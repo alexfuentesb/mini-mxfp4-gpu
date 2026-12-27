@@ -4,7 +4,7 @@ build_carrier_pcb.py — Parametric KiCad 10 Carrier PCB Generator for Mini MXFP
 Generates:
   - pcb/mxfp4_carrier.kicad_pro  (JLCPCB 2-layer design rules & net classes)
   - pcb/mxfp4_carrier.kicad_sch  (Orthogonal-wired schematic, 0 ERC errors, PWR_FLAGs, no_connects)
-  - pcb/mxfp4_carrier.kicad_pcb  (92.0 x 86.0 mm 2-layer routed PCB using official KiCad 10 footprints + 3D models)
+  - pcb/mxfp4_carrier.kicad_pcb  (98.0 x 94.0 mm 2-layer routed PCB using official KiCad 10 footprints + 3D models)
   - pcb/export/bom.csv           (JLCPCB BOM with verified LCSC part numbers & cost estimate)
   - pcb/export/cpl.csv           (JLCPCB Pick-and-Place CPL for Top-only SMT components)
 
@@ -695,7 +695,7 @@ def build_kicad_sch() -> str:
     place_sym(
         "Connector_Generic:Conn_01x04", "J_OLED", "OLED_0.96_I2C", ox, oy, 0,
         fp="Connector_PinSocket_2.54mm:PinSocket_1x04_P2.54mm_Vertical",
-        pins=["1", "2", "3", "4"], lcsc="C2897387", mpn="KH-2.54FH-1X4P-H8.5",
+        pins=["1", "2", "3", "4"], lcsc="C2905415", mpn="KH-2.54FH-1X4P-H8.5",
         ref_pos=(ox + 5.08, oy - 7.62), val_pos=(ox + 5.08, oy + 7.62),
     )
     # Conn_01x04 pins at (ox-5.08, oy - {2.54, 0, -2.54, -5.08}) -> Y = 55.88, 58.42, 60.96, 63.50
@@ -1078,7 +1078,7 @@ def build_kicad_pcb_and_bom() -> tuple[str, list[dict], list[dict]]:
         )
 
     # -------------------------------------------------------------------------
-    # A. Rounded Board Outline (92.0 x 86.0 mm, R=2.0 mm) on Edge.Cuts
+    # A. Rounded Board Outline (98.0 x 94.0 mm, R=2.0 mm) on Edge.Cuts
     # -------------------------------------------------------------------------
     R = CORNER_R
     k = R * (1.0 - math.sqrt(0.5))
@@ -1258,8 +1258,8 @@ def build_kicad_pcb_and_bom() -> tuple[str, list[dict], list[dict]]:
         "Connector_PinSocket_2.54mm:PinSocket_1x04_P2.54mm_Vertical",
         "J_OLED", "OLED_0.96_I2C", *JOLED_POS,
         {"1": nt("GND"), "2": nt("+3V3"), "3": nt("OLED_SCL"), "4": nt("OLED_SDA")},
-        lcsc="C2897387", mpn="KH-2.54FH-1X4P-H8.5",
-        comment="1x4 2.54mm Female Header (For GND-VCC-SCL-SDA 0.96in SSD1306 OLED)",
+        lcsc="C2905415", mpn="KH-2.54FH-1X4P-H8.5",
+        comment="1x4 2.54mm Female Header H8.5mm Vertical (For GND-VCC-SCL-SDA 0.96in SSD1306 OLED)",
         mount="THT", unit_usd=0.08, ref_offset=(0, -3.5, 0), hide_ref=True,
     )
     # 2x Bottom M2 standoff holes for standard 27.3x27.8mm SSD1306 OLED (23.8mm X pitch, 23.3mm below J_OLED row)
@@ -1679,9 +1679,9 @@ def write_bom_and_cpl(bom_rows: list[dict], cpl_rows: list[dict]):
             w.writerow([comment, ",".join(refs), fp, lcsc, mpn, len(refs), mount, f"{unit_usd:.3f}", f"{ext_usd:.2f}"])
         # Optional plug-in module note row (DNP on PCB — buyer plugs into J_OLED)
         w.writerow([
-            "Optional 0.96in SSD1306 I2C OLED Module (GND-VCC-SCL-SDA pin order! 27.3x27.8mm, M2 holes)",
+            "Optional 0.96in SSD1306 I2C OLED Module (DNP — uncheck on JLCPCB BOM import; GND-VCC-SCL-SDA pin order! 27.3x27.8mm, M2 holes)",
             "MOD_OLED (plugs into J_OLED + H5/H6)", "0.96in_OLED_4Pin", "N/A (Amazon/AliExpress)",
-            "SSD1306-0.96-GND-VCC-SCL-SDA", "1 (Optional)", "Socketed", "3.000", "3.00",
+            "SSD1306-0.96-GND-VCC-SCL-SDA", "1 (Optional)", "DNP / Socketed", "3.000", "3.00",
         ])
 
     cpl_path = EXPORT_DIR / "cpl.csv"

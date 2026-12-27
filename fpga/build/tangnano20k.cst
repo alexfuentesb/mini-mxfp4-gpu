@@ -78,8 +78,8 @@ IO_PORT "btn_step_n" IO_TYPE=LVCMOS33 PULL_MODE=UP;
 IO_LOC  "led_data" 76;
 IO_PORT "led_data" IO_TYPE=LVCMOS33 PULL_MODE=NONE DRIVE=8;
 
-// Standalone 0.96" SSD1306 I2C OLED Header — J6 (Right Header) Pins 17, 18 (hardware open-drain!)
+// Standalone 0.96" SSD1306 I2C OLED Header — J6 (Right Header) Pins 17, 18 (explicit TBUF tristate!)
 IO_LOC  "oled_scl" 72;
-IO_PORT "oled_scl" IO_TYPE=LVCMOS33 PULL_MODE=UP DRIVE=8 OPEN_DRAIN=ON;
+IO_PORT "oled_scl" IO_TYPE=LVCMOS33 PULL_MODE=UP DRIVE=8;
 IO_LOC  "oled_sda" 71;
-IO_PORT "oled_sda" IO_TYPE=LVCMOS33 PULL_MODE=UP DRIVE=8 OPEN_DRAIN=ON;
+IO_PORT "oled_sda" IO_TYPE=LVCMOS33 PULL_MODE=UP DRIVE=8;

@@ -23,7 +23,7 @@ All manufacturing files are pre-generated, DRC/ERC-verified (`0` errors), and st
 | **Surface Finish** | **LeadFree HASL** (cheapest) or **ENIG** (flattest) | Both work cleanly with `0805` passives and `WS2812B-5050` |
 | **PCB Color** | **Matte Black** (best LED contrast) or **Green** (fastest) | White silkscreen pops against Matte Black |
 | **PCBA Assembly** | **Economic PCBA · Top Side Only** | All **52 SMT parts** sit on the Top (`F.Cu`) side; Bottom is solid GND |
-| **Through-Hole Parts** | **Do NOT enable THT assembly** (uncheck `J5`, `J6`, `J_OLED`, `SW_ENC`, `SW_MODE`, `SW_STEP`, and `MOD_OLED` if prompted) | Hand-soldering 6 big THT parts takes ~10 minutes and avoids JLCPCB Standard PCBA hand-soldering fees. *(Or enable Standard PCBA if you want JLCPCB to solder the headers/buttons for you.)* |
+| **Through-Hole Parts & DNP Row** | **Do NOT enable THT assembly** (uncheck `J5`, `J6`, `J_OLED`, `SW_ENC`, `SW_MODE`, `SW_STEP`, and **always uncheck `MOD_OLED`** which is marked `N/A` / `DNP / Socketed`) | Hand-soldering 6 big THT parts takes ~10 minutes and avoids JLCPCB Standard PCBA hand-soldering fees. Unchecking `MOD_OLED` avoids a missing-part hold on JLCPCB's BOM importer. *(Or enable Standard PCBA if you want JLCPCB to solder the headers/buttons for you.)* |
 
 ### Mandatory Visual Check in JLCPCB's Free 3D Assembly Preview
 Before clicking **Checkout**, zoom into these **4 polarized / keyed SMT components** in JLCPCB's interactive 3D preview (`cpl.csv` already includes verified JLCPCB feeder offsets):
@@ -42,12 +42,12 @@ Order these parts separately (Amazon, AliExpress, LCSC, DigiKey, or Mouser):
 | Item | Exact Spec to Match | Qty | Notes / Pitfall to Avoid |
 | :--- | :--- | :---: | :--- |
 | **FPGA Board** | **Sipeed Tang Nano 20K (`GW2AR-LV18QN88C8/I7`) — WITH soldered `2.54 mm` male pin headers** | 1 | If buying the unsoldered version, solder two `1×20` `2.54 mm` male headers pointing **down** on the bottom of the Tang Nano so it plugs in **component-side UP** (USB-C on Left, HDMI flush on Right). |
-| **Standalone OLED** | **0.96" SSD1306 128×64 I2C OLED (`4-pin`, `GND-VCC-SCL-SDA` pin order!)** | 1 | **CRITICAL:** Check the photo on the listing — Pin 1 MUST be **`GND`**, Pin 2 **`VCC`**, Pin 3 **`SCL`**, Pin 4 **`SDA`** (matching `J_OLED` silkscreen). Do **not** buy the swapped `VCC-GND-SCL-SDA` variant! Dual-color **Yellow/Cyan** matches the firmware layout best (`27.3 × 27.8 mm` PCB, `23.8 mm` M2 bottom hole pitch). |
+| **Standalone OLED** | **0.96" SSD1306 128×64 I2C OLED (`4-pin`, `GND-VCC-SCL-SDA` pin order!)** | 1 | **CRITICAL POLARITY CHECK:** `J_OLED` has **no reverse-polarity protection**. Inspect the actual module silkscreen before plugging in — Pin 1 MUST be **`GND`**, Pin 2 **`VCC`**, Pin 3 **`SCL`**, Pin 4 **`SDA`** (matching `J_OLED` silkscreen). Plugging a swapped `VCC-GND-SCL-SDA` module into `J_OLED` will instantly reverse-bias and damage the OLED! Dual-color **Yellow/Cyan** matches the firmware layout best (`27.3 × 27.8 mm` PCB, `23.8 mm` M2 bottom hole pitch). |
 | **Rotary Knob** | **`16–18 mm` outer diameter knob for a `6 mm` D-shaft** (or `6 mm` set-screw aluminum knob) | 1 | Alps `EC11E18244A5` (`C255515`) has a **`6 mm` Ø flat D-shaft** (`20 mm` shaft length) — **not** a knurled/splined shaft! The PCB leaves `5.5 mm` clearance around an `18 mm` Ø knob. |
-| **THT Parts** *(if not using JLCPCB THT)* | `2×` `1×20` `2.54 mm` female headers (`H8.5 mm`, `C2905423`), `1×` `1×4` `2.54 mm` female header (`H8.5 mm`, `C2897387`), `1×` Alps `EC11E18244A5` (`C255515`), `2×` `6×6×5 mm` tactile buttons (`C111609`) | 1 set | Easy to add to an LCSC order alongside your JLCPCB shipment. |
+| **THT Parts** *(if not using JLCPCB THT)* | `2×` `1×20` `2.54 mm` female headers (`H8.5 mm` vertical, `C2905423`), `1×` `1×4` `2.54 mm` female header (`H8.5 mm` vertical, **`C2905415`** — Kinghelm `KH-2.54FH-1X4P-H8.5`), `1×` Alps `EC11E18244A5` (`C255515`), `2×` `6×6×5 mm` tactile buttons (`C111609`) | 1 set | Easy to add to an LCSC order alongside your JLCPCB shipment. *(Verify `J_OLED` is `C2905415` 1×4 vertical — do NOT use `C2897387` which is a 1×5 right-angle header.)* |
 | **OLED Mounting (`H5`, `H6`)** | **M2 nylon standoffs (`10 mm` + `1 mm` washer, or M2 nylon spacer kit `8 / 10 / 11 mm`) + M2 × 4 mm nylon screws/nuts** | 2 | Standard `J_OLED` socket height is `8.5 mm` + `~2.5 mm` male header plastic spacer on the OLED = **`11.0 mm`** board-to-board stack height. Use **nylon** (non-conductive) hardware near the OLED glass. |
 | **Board Feet / Enclosure (`H1–H4`)** | **M3 standoffs (`6–10 mm`, e.g., `8 mm`) + M3 × 6 mm screws** | 4 | Fits the 4 symmetric corner M3 holes (`3.2 mm` drill, `6.0 mm` copper keepouts at `(5,5)`, `(93,5)`, `(5,89)`, `(93,89)`). |
-| **Cables** | **USB-C data cable** (not charge-only) + **Standard full-size HDMI cable** | 1 ea | USB-C powers the entire carrier board (`5V`/`3V3`), flashes the FPGA, and streams live UART video from your PC. |
+| **Cables & Power Supply** | **USB-C data cable** (not charge-only) connected to a **`≥ 1.5 A` USB-C port or powered USB 3.x hub** + **Standard full-size HDMI cable** | 1 ea | Normal capped draw (`~375–475 mA`: Tang Nano + HDMI + OLED + 16×WS2812B capped `≤40/255`) sits close to a legacy `500 mA` USB 2.0 host limit, and an unprogrammed/fault WS2812B white state can draw `~1.3 A` (protected by Tang Nano's `2 A` `FU1` PTC). Always power from a `≥ 1.5 A` USB-C port or powered hub during bring-up and flashing! |
 
 ---
 
@@ -69,7 +69,7 @@ Within 1 second after flashing:
 - The **0.96" OLED** lights up standalone (`MXFP4 4X4 RUN RL` / `SOBEL EDGE LIVE` + live `4×4` PE grid).
 - The **4×4 WS2812B RGB matrix** pulses with live systolic wavefront activity.
 - Any **HDMI monitor** plugged into the right edge shows the `640×480 @ 60 Hz` dual-viewport HUD.
-- Turn the **EC11 knob** (or press `MODE`) to cycle **Sobel Edge → Sharpen → Emboss → Box Blur → 2-Layer MLP Digit Classifier**; press the knob shaft to toggle **ReLU**; press `STEP` for slow-motion wavefront stepping.
+- Turn the **EC11 knob** (or press `MODE`) to cycle **Sobel Edge → Sharpen → Emboss → Gauss Blur → 2-Layer MLP Digit Classifier**; press the knob shaft to toggle **ReLU**; press `STEP` for slow-motion wavefront stepping.
 
 ---
 
@@ -79,10 +79,11 @@ Once flashed, stream live images or your PC webcam to the Tang Nano 20K over the
 
 ```bash
 # Stream a live webcam feed (replace COMx with your Tang Nano UART port, e.g. COM5 or /dev/ttyUSB1)
-python fpga/host/streamer.py --port COM5 --webcam --mode 0
+# --mode accepts names (sobel, sharpen, emboss, blur, mlp) or indices (0..4)
+python fpga/host/streamer.py --port COM5 --webcam --mode sobel
 
 # Stream a custom image file
-python fpga/host/streamer.py --port COM5 --image path/to/photo.png --mode 0
+python fpga/host/streamer.py --port COM5 --image path/to/photo.png --mode sobel
 ```
 
 ---

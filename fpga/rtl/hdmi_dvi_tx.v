@@ -4,7 +4,7 @@
  * Includes:
  *   - Standard 640x480 @ 60 Hz VGA timing (800 x 525 total @ 25.2 MHz pixel clock)
  *   - 3x IEEE/DVI 1.0 DC-balanced TMDS 8b/10b encoders
- *   - 4x Gowin OSER10 (10:1 DDR serializers) + 4x ELVDS_OBUF differential drivers
+ *   - 4x Gowin OSER10 (10:1 DDR serializers) + 4x TLVDS_OBUF differential drivers
  *     (cleanly bypassed when SIM_BYPASS_SERDES=1 for pure Icarus Verilog simulation)
  */
 

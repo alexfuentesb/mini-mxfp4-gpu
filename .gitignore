@@ -30,3 +30,7 @@ pcb/*.kicad_prl
 pcb/*-backups/
 pcb/fp-info-cache
 pcb/export/gerbers/
+
+# Phase 6 Enclosure local render mesh cache
+enclosure/_render_meshes/
+enclosure/__pycache__/

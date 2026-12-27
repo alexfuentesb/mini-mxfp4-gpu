@@ -16,7 +16,8 @@
 `default_nettype none
 
 module uart_bridge #(
-    parameter integer BAUD_DIV = 16'd547 // 63.0 MHz / 115200 = 546.875 (0.023% error)
+    parameter integer BAUD_DIV       = 16'd547,     // 63.0 MHz / 115200 = 546.875 (0.023% error)
+    parameter integer RX_TIMEOUT_CYC = 24'd6300000  // ~100 ms inter-byte watchdog (resyncs on dropped bytes)
 ) (
     input  wire        clk,
     input  wire        rst_n,
@@ -190,12 +191,14 @@ module uart_bridge #(
     reg [2:0]  p_state;
     reg [11:0] p_idx;
     reg [7:0]  cfg0_hold;
+    reg [23:0] wd_cnt;
 
     always @(posedge clk) begin
         if (!rst_n) begin
             p_state         <= P_SYNC0;
             p_idx           <= 12'd0;
             cfg0_hold       <= 8'd0;
+            wd_cnt          <= 24'd0;
             mode_we_o       <= 1'b0;
             mode_val_o      <= 3'd0;
             step_mode_val_o <= 1'b0;
@@ -221,6 +224,7 @@ module uart_bridge #(
 
             if (rx_valid) begin
                 rx_seen_o <= 1'b1;
+                wd_cnt    <= 24'd0;
                 case (p_state)
                     P_SYNC0: begin
                         if (rx_byte == 8'hA5) p_state <= P_SYNC1;
@@ -291,6 +295,17 @@ module uart_bridge #(
                     end
                     default: p_state <= P_SYNC0;
                 endcase
+            end else if (p_state != P_SYNC0) begin
+                // Inter-byte watchdog: recover cleanly to P_SYNC0 if host drops a byte mid-packet
+                if (wd_cnt >= RX_TIMEOUT_CYC[23:0] - 24'd1) begin
+                    p_state <= P_SYNC0;
+                    p_idx   <= 12'd0;
+                    wd_cnt  <= 24'd0;
+                end else begin
+                    wd_cnt <= wd_cnt + 24'd1;
+                end
+            end else begin
+                wd_cnt <= 24'd0;
             end
         end
     end

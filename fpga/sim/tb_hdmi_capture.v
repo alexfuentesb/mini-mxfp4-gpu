@@ -38,12 +38,15 @@ module tb_hdmi_capture ();
     integer   pix_cnt;
 
     top_tang20k #(
-        .SIM_MODE         (1),
-        .DEBOUNCE_CYCLES  (8),
-        .BAUD_DIV         (8),
-        .SLOW_DIV         (16),
-        .OLED_I2C_DIV     (2),
-        .OLED_REFRESH_WAIT(64)
+        .SIM_MODE          (1),
+        .DEBOUNCE_CYCLES   (8),
+        .BAUD_DIV          (8),
+        .UART_TIMEOUT_CYC  (200),
+        .SLOW_DIV          (16),
+        .OLED_I2C_DIV      (2),
+        .OLED_REFRESH_WAIT (64),
+        .OLED_PWRUP_WAIT   (16),
+        .OLED_REINIT_FRAMES(2)
     ) dut (
         .clk_27m   (clk_27m),
         .rst_btn   (rst_btn),

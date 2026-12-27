@@ -4,19 +4,19 @@
  * Handles:
  *   1. Quadrature rotary encoder (enc_a, enc_b, enc_sw) with 2-FF sync + debounce + Gray decoder
  *   2. Tactile buttons (btn_mode, btn_step, onboard key_s2) with glitch-free debouncing
- *   3. Bit-accurate WS2812B 1-wire serial LED matrix driver for 16 chained RGB LEDs
- *      (63.0 MHz default timing: T0H=25 cyc [397ns], T1H=50 cyc [794ns], TBIT=79 cyc [1254ns],
- *       TRESET=4032 cyc [64us]; brightness capped <= 40/255 per channel for safe USB-C 5V current)
+ *   3. Bit-accurate WS2812B-V5 (C2761795) 1-wire serial LED matrix driver for 16 chained RGB LEDs
+ *      (63.0 MHz default timing: T0H=20 cyc [317ns], T1H=40 cyc [635ns], TBIT=80 cyc [1270ns ->
+ *       T0L=952ns, T1L=635ns], TRESET=19000 cyc [301.6us > 280us V5 spec]; brightness capped <= 40/255)
  */
 
 `default_nettype none
 
 module ui_ctrl #(
     parameter integer DEBOUNCE_CYCLES = 20'd630000, // ~10 ms @ 63 MHz (override small in sim)
-    parameter integer WS_T0H          = 7'd25,      // 397 ns @ 63 MHz (spec: 400 +/- 150 ns)
-    parameter integer WS_T1H          = 7'd50,      // 794 ns @ 63 MHz (spec: 800 +/- 150 ns)
-    parameter integer WS_TBIT         = 7'd79,      // 1254 ns @ 63 MHz (spec: 1250 +/- 150 ns)
-    parameter integer WS_TRESET       = 13'd4032    // 64 us @ 63 MHz (spec: >= 50 us)
+    parameter integer WS_T0H          = 7'd20,      // 317.5 ns @ 63 MHz (V5 spec: 220..380 ns)
+    parameter integer WS_T1H          = 7'd40,      // 634.9 ns @ 63 MHz (V5 spec: 580..1000 ns)
+    parameter integer WS_TBIT         = 7'd80,      // 1269.8 ns @ 63 MHz (T0L=952ns, T1L=635ns; V5: 580..1000ns)
+    parameter integer WS_TRESET       = 15'd19000   // 301.6 us @ 63 MHz (V5 spec: > 280 us)
 ) (
     input  wire        clk,
     input  wire        rst_n,
@@ -131,14 +131,17 @@ module ui_ctrl #(
         end
     end
 
-    // Quadrature Rotary Encoder Gray-code transition decoder
-    reg [1:0] enc_prev;
-    reg       enc_cw_pulse;
-    reg       enc_ccw_pulse;
+    // Quadrature Rotary Encoder Gray-code transition decoder (Alps EC11E18244A5: 18 PPR / 36 detents
+    // = 2 Gray transitions per physical detent click; divide by 2 with bounce cancellation so 1 detent = 1 mode!)
+    reg [1:0]        enc_prev;
+    reg signed [2:0] enc_step_acc;
+    reg              enc_cw_pulse;
+    reg              enc_ccw_pulse;
 
     always @(posedge clk) begin
         if (!rst_n) begin
             enc_prev      <= 2'b11;
+            enc_step_acc  <= 3'sd0;
             enc_cw_pulse  <= 1'b0;
             enc_ccw_pulse <= 1'b0;
         end else begin
@@ -147,10 +150,24 @@ module ui_ctrl #(
             if (enc_tick) begin
                 enc_prev <= {sync_ea[1], sync_eb[1]};
                 case ({enc_prev, sync_ea[1], sync_eb[1]})
-                    // Standard 4-step quadrature CW transitions
-                    4'b0001, 4'b0111, 4'b1110, 4'b1000: enc_cw_pulse  <= 1'b1;
-                    // Standard 4-step quadrature CCW transitions
-                    4'b0010, 4'b1011, 4'b1101, 4'b0100: enc_ccw_pulse <= 1'b1;
+                    // Standard 4-step quadrature CW transitions (2 edges = 1 physical detent)
+                    4'b0001, 4'b0111, 4'b1110, 4'b1000: begin
+                        if (enc_step_acc >= 3'sd1) begin
+                            enc_cw_pulse <= 1'b1;
+                            enc_step_acc <= 3'sd0;
+                        end else begin
+                            enc_step_acc <= enc_step_acc + 3'sd1;
+                        end
+                    end
+                    // Standard 4-step quadrature CCW transitions (2 edges = 1 physical detent)
+                    4'b0010, 4'b1011, 4'b1101, 4'b0100: begin
+                        if (enc_step_acc <= -3'sd1) begin
+                            enc_ccw_pulse <= 1'b1;
+                            enc_step_acc  <= 3'sd0;
+                        end else begin
+                            enc_step_acc  <= enc_step_acc - 3'sd1;
+                        end
+                    end
                     default: ;
                 endcase
             end
@@ -210,18 +227,20 @@ module ui_ctrl #(
     end
 
     // -------------------------------------------------------------------------
-    // 3. 4x4 WS2812B RGB LED Matrix Driver (16 LEDs x 24-bit GRB, safe current)
+    // 3. 4x4 WS2812B-V5 RGB LED Matrix Driver (16 LEDs x 24-bit GRB, safe current)
     // -------------------------------------------------------------------------
     // Map 4-bit PE activity {neg, mag[2:0]} -> 24-bit GRB (max channel <= 40 for safe USB 5V power)
     reg [3:0]  ws_led_idx;
     reg [4:0]  ws_bit_idx;   // 0..23 (MSB first: G[7:0], R[7:0], B[7:0])
-    reg [12:0] ws_cyc_cnt;
+    reg [14:0] ws_cyc_cnt;   // 15-bit counter supports > 520 us reset latch @ 63 MHz
     reg        ws_in_reset;
     reg [23:0] ws_shift_reg;
 
-    wire [3:0] cur_pe_act = pe_act_flat[ws_led_idx * 4 +: 4];
-    wire       cur_neg    = cur_pe_act[3];
-    wire [2:0] cur_mag    = cur_pe_act[2:0];
+    // Pre-index NEXT LED color so non-blocking shift-reg reload on bit 23 loads PE[ws_led_idx+1] (no off-by-one!)
+    wire [3:0] lookup_led_idx = ws_in_reset ? 4'd0 : (ws_led_idx + 4'd1);
+    wire [3:0] cur_pe_act     = pe_act_flat[lookup_led_idx * 4 +: 4];
+    wire       cur_neg        = cur_pe_act[3];
+    wire [2:0] cur_mag        = cur_pe_act[2:0];
 
     reg [23:0] grb_color;
     always @(*) begin
@@ -262,24 +281,24 @@ module ui_ctrl #(
             ws_in_reset  <= 1'b1;
             ws_led_idx   <= 4'd0;
             ws_bit_idx   <= 5'd0;
-            ws_cyc_cnt   <= 13'd0;
+            ws_cyc_cnt   <= 15'd0;
             ws_shift_reg <= 24'd0;
             led_data_o   <= 1'b0;
         end else if (ws_in_reset) begin
             led_data_o <= 1'b0;
-            if (ws_cyc_cnt >= WS_TRESET[12:0] - 13'd1) begin
+            if (ws_cyc_cnt >= WS_TRESET[14:0] - 15'd1) begin
                 ws_in_reset  <= 1'b0;
-                ws_cyc_cnt   <= 13'd0;
+                ws_cyc_cnt   <= 15'd0;
                 ws_led_idx   <= 4'd0;
                 ws_bit_idx   <= 5'd0;
-                ws_shift_reg <= grb_color;
+                ws_shift_reg <= grb_color; // lookup_led_idx == 4'd0 -> loads PE00
             end else begin
-                ws_cyc_cnt <= ws_cyc_cnt + 13'd1;
+                ws_cyc_cnt <= ws_cyc_cnt + 15'd1;
             end
         end else begin
-            led_data_o <= (ws_cyc_cnt < {6'd0, high_thresh});
-            if (ws_cyc_cnt >= {6'd0, WS_TBIT[6:0]} - 13'd1) begin
-                ws_cyc_cnt <= 13'd0;
+            led_data_o <= (ws_cyc_cnt < {8'd0, high_thresh});
+            if (ws_cyc_cnt >= {8'd0, WS_TBIT[6:0]} - 15'd1) begin
+                ws_cyc_cnt <= 15'd0;
                 if (ws_bit_idx == 5'd23) begin
                     ws_bit_idx <= 5'd0;
                     if (ws_led_idx == 4'd15) begin
@@ -287,7 +306,7 @@ module ui_ctrl #(
                         ws_led_idx  <= 4'd0;
                     end else begin
                         ws_led_idx   <= ws_led_idx + 4'd1;
-                        // Next LED color latched on next cycle via combinational lookup
+                        // lookup_led_idx == ws_led_idx + 1 -> loads exact next PE color cleanly!
                         ws_shift_reg <= grb_color;
                     end
                 end else begin
@@ -295,7 +314,7 @@ module ui_ctrl #(
                     ws_shift_reg <= {ws_shift_reg[22:0], 1'b0};
                 end
             end else begin
-                ws_cyc_cnt <= ws_cyc_cnt + 13'd1;
+                ws_cyc_cnt <= ws_cyc_cnt + 15'd1;
             end
         end
     end

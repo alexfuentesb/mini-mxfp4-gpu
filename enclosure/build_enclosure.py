@@ -1,5 +1,5 @@
 """
-build_enclosure.py — Parametric Desktop Console Enclosure for Mini MXFP4 Tensor SoC (Rev 1.1)
+build_enclosure.py — Parametric Desktop Console Enclosure for Mini MXFP4 Tensor SoC (Rev 1.2)
 
 Executes inside FreeCAD (OpenCASCADE B-Rep kernel) via `freecad_execute_python` or `freecadcmd`.
 
@@ -8,17 +8,17 @@ Architecture: Two-Tier Architectural Desktop Console ("Split-Terrace Compute Bay
       * X = [0.0 .. 98.0] mm  (Carrier PCB width)
       * Y = [-94.0 .. 0.0] mm (Y = -94.0 Front edge, Y = 0.0 Rear edge)
       * Z = 0.0 mm            (Carrier PCB bottom face; top face = +1.60 mm)
-  - Front Console Deck (Y = -97.5 .. -33.6, Z_top = +18.4 mm):
-      * 4x4 Opaque Optical Light-Baffle Grid (Z = 1.65/3.50 .. 15.40 mm) + 0.8 mm Frosted Diffuser
+  - Front Console Deck (Y = -97.5 .. -33.6, Z_top = +19.8 mm):
+      * 4x4 Opaque Optical Light-Baffle Grid (Z = 1.65/3.50 .. 16.75 mm) + Fitted-Cap Frosted Diffuser
       * Framed 0.96" SSD1306 OLED Bezel Window aligned to exact 21.74 x 10.86 mm Active Area
-      * EC11E18244A5 Non-Threaded Bushing Aperture (Ø8.4 mm) + Ø19.8 mm Dial Halo + Printable 17.5 mm Knob
-      * Guided Squircle Tactile Plunger Caps for MODE and STEP (zero-bind, captive retention flange)
+        (+1.11 mm ceiling clearance over foam tape + glass, +1.16 mm over top-side header solder tails)
+      * EC11E18244A5 Non-Threaded Bushing Aperture (Ø8.4 mm) + Ø19.4-21.0 mm Dial Halo + Printable 17.5 mm Knob
+      * 6.80 mm Deep Guided Squircle Tactile Chimneys for MODE and STEP (< 4.2 deg tilt, captive flange)
       * Crisp FDM-tuned geometric recessed legends (MXFP4, MODE, STEP, A >, W v — 0.50 mm uniform stroke)
   - Rear Showcased Compute Bay (Y = -33.6 .. +3.5):
       * Low left/right port saddle walls (Z = 8.2 mm) with sculpted 45-deg chamfer ramps giving 100%
         unobstructed straight-in access for both bulky USB-C and full-size HDMI cable boots
-      * Protective rear backstop spine (Z = 14.5 mm) showcasing the Tang Nano 20K FPGA, S1/S2 buttons,
-        diagnostic LEDs, 5V/3V3 carrier power LEDs, and TP1-TP5 debug test pads
+      * Protective rear backstop spine (Z = 14.5 mm) + 45-deg rear snap-catch detent retention
   - Zero-Support FDM DFM (0.4 mm nozzle, 0.20 mm layer height) + Automated OpenCASCADE Interference Audit
 """
 
@@ -78,10 +78,10 @@ Z_RABBET_BOT = 8.60      # Stepped interlocking rabbet lower seat on base_tray
 Z_TOP_SKIRT_BOT = 8.75   # +0.15 mm Z clearance above base_tray rabbet seat (0.00 mm³ overlap!)
 Z_BASE_FRONT_TOP = 10.20 # Base rim height around front console deck
 Z_REAR_SPINE_TOP = 14.50 # Rear protective spine behind Tang Nano 20K (Y = +0.35..+3.50)
-Z_BAFFLE_TOP = 15.35     # Top of 4x4 opaque optical baffle grid (0.05 mm assembly clearance below diffuser)
-Z_DIFFUSER_BOT = 15.40   # Bottom of 0.80 mm frosted diffuser sheet
-Z_DIFFUSER_TOP = 16.20   # Top of diffuser / underside of front console top deck
-Z_DECK_TOP = 18.40       # 2.20 mm structural front console deck (total shell height = 25.4 mm)
+Z_BAFFLE_TOP = 16.75     # Top of 4x4 opaque optical baffle grid (+1.40 mm deck raise for real OLED foam & solder tails)
+Z_DIFFUSER_BOT = 16.80   # Bottom of 0.75 mm frosted diffuser plate (wraps around led_baffle with 1.2 mm skirt)
+Z_DIFFUSER_TOP = 17.60   # Top of diffuser / underside of front console top deck (+1.11 mm clear above real OLED foam+glass!)
+Z_DECK_TOP = 19.80       # 2.20 mm structural front console deck (total shell height = 26.8 mm)
 
 # Front Console / Rear Compute Bay Split Plane (clear of J5 [-32.71], C_BULK [-32.90, Z=7.0], OLED [-36.50])
 Y_BULKHEAD_BACK = -33.60  # +0.89 mm clear of J5 (-32.71) and +1.05 mm clear of Tang Nano PCB (-32.55)
@@ -121,11 +121,12 @@ SW_MODE_XY = (78.50, -75.00)
 SW_STEP_XY = (89.00, -75.00)
 BTN_CAP_W = 7.20
 BTN_CAP_R = 1.50
-BTN_HOLE_W = 7.80        # +0.30 mm per side FDM sliding clearance
-BTN_HOLE_R = 1.80
-BTN_FLANGE_W = 8.60      # Captive underneath Z = 16.20 mm deck (cannot fall out!)
+BTN_HOLE_W = 7.70        # +0.25 mm per side FDM sliding clearance inside 6.8 mm deep guide chimney (< 4.2 deg tilt!)
+BTN_HOLE_R = 1.75
+BTN_GUIDE_Z0 = 13.00     # 6.80 mm continuous guide sleeve (Z = 13.00..19.80 mm -> eliminates plunger cocking!)
+BTN_FLANGE_W = 8.60      # Captive underneath Z = 13.00 mm guide chimney (cannot fall out!)
 BTN_STEM_Z0 = 7.00       # +0.40 mm nominal clearance above Z=6.60 mm stem (absorbs ±0.20 switch + 0.20 FDM layer tol!)
-BTN_CAP_Z1 = 20.00       # +1.60 mm nominal (+1.20 mm seated on stem) proud above Z = 18.40 mm deck
+BTN_CAP_Z1 = 21.40       # +1.60 mm nominal (+1.20 mm seated on stem) proud above Z = 19.80 mm deck
 
 
 # =============================================================================
@@ -396,11 +397,22 @@ def build_base_tray() -> Part.Shape:
     ).extrude(Vector(0, 0, 11.0))
     base = base.cut(rabbet_outer.cut(rabbet_inner_keep))
 
-    # 1f. Add 4x integrated M3 PCB Standoff Bosses at H1..H4 (Z = -4.5 .. 0.0 mm, Ø6.2 mm seat)
-    for (mx, my) in M3_ALL:
-        boss = Part.makeCylinder(3.10, Z_PCB_BOT - Z_BASE_CAVITY, Vector(mx, my, Z_BASE_CAVITY))
-        fillet_foot = Part.makeCone(4.0, 3.10, 1.5, Vector(mx, my, Z_BASE_CAVITY))
-        base = base.fuse(boss).fuse(fillet_foot)
+    # 1f. Add 4x reinforced M3 PCB Standoff Bosses at H1..H4 (Z = -4.5 .. 0.0 mm, Ø6.2 mm PCB seat)
+    #     - Rear H1, H2: Ø8.8 mm lower pedestal around hex nut trap -> 45-deg taper to Ø6.2 mm PCB seat
+    for (mx, my) in M3_REAR:
+        ped = Part.makeCylinder(4.40, 1.00, Vector(mx, my, Z_BASE_CAVITY))
+        taper = Part.makeCone(4.40, 3.10, 1.30, Vector(mx, my, Z_BASE_CAVITY + 1.00))
+        seat = Part.makeCylinder(3.10, Z_PCB_BOT - (Z_BASE_CAVITY + 2.30), Vector(mx, my, Z_BASE_CAVITY + 2.30))
+        base = base.fuse(ped).fuse(taper).fuse(seat)
+
+    #     - Front H3, H4 (Rev 1.2 B5 fix): beefy Ø10.20 mm (R=5.10 mm) pedestal up to Z=-2.50 (Z_bed=4.50)
+    #       guarantees >= 1.90 mm radial wall around Ø6.40 counterbore and >= 1.47 mm solid wall even at
+    #       br1's sharpest corners — zero blowout, zero holes! Self-supporting 45-deg taper to Ø6.2 mm PCB seat.
+    for (mx, my) in M3_FRONT:
+        ped = Part.makeCylinder(5.10, 2.00, Vector(mx, my, Z_BASE_CAVITY))
+        taper = Part.makeCone(5.10, 3.10, 2.00, Vector(mx, my, Z_BASE_CAVITY + 2.00))
+        seat = Part.makeCylinder(3.10, Z_PCB_BOT - (Z_BASE_CAVITY + 4.00), Vector(mx, my, Z_BASE_CAVITY + 4.00))
+        base = base.fuse(ped).fuse(taper).fuse(seat)
 
     # Mid-span PCB support pads (Z = -4.5 .. 0.0 mm, clear of all THT solder tails!)
     for (sx, sy) in [(49.0, -4.0), (49.0, -90.0), (3.0, -47.0), (95.0, -47.0)]:
@@ -441,6 +453,22 @@ def build_base_tray() -> Part.Shape:
     for tx0 in (-1.65, 98.45):
         tab = Part.makeBox(1.20, 1.60, 1.50, Vector(tx0, -35.40, Z_BASE_FRONT_TOP - 0.1))
         base = base.fuse(tab)
+
+    # 1k. 2x Rear Positive Snap-Catch Detent Ridges along left/right rabbet walls (Y = -48.0..-36.0, Z = 9.1..10.0)
+    #     Pure 45-deg diamond profile (zero supports!) locks Top Shell's rear bulkhead positively against vertical lift!
+    snap_l = Part.Face(Part.makePolygon([
+        Vector(-1.70, -48.0, 9.10),
+        Vector(-2.30, -48.0, 9.55),
+        Vector(-1.70, -48.0, 10.00),
+        Vector(-1.70, -48.0, 9.10),
+    ])).extrude(Vector(0, 12.0, 0))
+    snap_r = Part.Face(Part.makePolygon([
+        Vector(99.70, -48.0, 9.10),
+        Vector(100.30, -48.0, 9.55),
+        Vector(99.70, -48.0, 10.00),
+        Vector(99.70, -48.0, 9.10),
+    ])).extrude(Vector(0, 12.0, 0))
+    base = base.fuse(snap_l).fuse(snap_r)
 
     try:
         base = base.removeSplitter()
@@ -494,28 +522,45 @@ def build_top_shell() -> Part.Shape:
         slot = Part.makeBox(1.70, 2.10, 2.00, Vector(tx0, -35.65, Z_BASE_FRONT_TOP))
         top = top.cut(slot)
 
+    # Cut mating 45-deg V-grooves for Base Tray's rear snap-catch detent ridges (+0.10 mm seated clearance, zero supports!)
+    groove_l = Part.Face(Part.makePolygon([
+        Vector(-1.90, -48.2, 9.00),
+        Vector(-2.45, -48.2, 9.55),
+        Vector(-1.90, -48.2, 10.10),
+        Vector(-1.90, -48.2, 9.00),
+    ])).extrude(Vector(0, 12.4, 0))
+    groove_r = Part.Face(Part.makePolygon([
+        Vector(99.90, -48.2, 9.00),
+        Vector(100.45, -48.2, 9.55),
+        Vector(99.90, -48.2, 10.10),
+        Vector(99.90, -48.2, 9.00),
+    ])).extrude(Vector(0, 12.4, 0))
+    top = top.cut(groove_l).cut(groove_r)
+
     # 2c. Reinforced Front 2x M3 Clamping Bosses at H3 (5, -89) & H4 (93, -89)
     #     - Bottom 1.0 mm seating foot = Ø6.0 mm (100% inside PCB keepout ring!)
     #     - 45-deg self-supporting flare -> beefy Ø7.6 mm upper barrel (2.38 mm radial wall for M3 self-tap,
     #       or 1.80 mm wall if reamed to Ø4.0 mm for optional M3x5 brass heat-set inserts!)
+    #     - Deepened pilot bore (+2.0 mm -> Z_asm=15.60 mm) gives +3.30 mm bottoming margin for M3x16 screw!
     for (mx, my) in M3_FRONT:
         foot = Part.makeCylinder(3.00, 1.05, Vector(mx, my, Z_PCB_TOP + 0.05))
         flare = Part.makeCone(3.00, 3.80, 0.80, Vector(mx, my, Z_PCB_TOP + 1.05))
         barrel = Part.makeCylinder(3.80, Z_DIFFUSER_TOP - (Z_PCB_TOP + 1.80) + 0.5, Vector(mx, my, Z_PCB_TOP + 1.80))
         top = top.fuse(foot).fuse(flare).fuse(barrel)
-        # Ø2.85 mm self-tapping pilot bore (11.5 mm deep -> 3.8xD engagement) + 0.6 mm entry chamfer
-        pilot = Part.makeCylinder(1.425, 11.5, Vector(mx, my, Z_PCB_TOP - 0.5))
+        # Ø2.85 mm self-tapping pilot bore (14.5 mm deep from Z=1.10 -> Z=15.60 mm; 4.20 mm solid deck above!)
+        pilot = Part.makeCylinder(1.425, 14.5, Vector(mx, my, Z_PCB_TOP - 0.5))
         lead_in = Part.makeCone(2.00, 1.425, 0.65, Vector(mx, my, Z_PCB_TOP + 0.02))
         top = top.cut(pilot).cut(lead_in)
 
-    # 2d. 4x4 Systolic LED Matrix Beveled Window + Underside Diffuser/Baffle Register Rim
+    # 2d. 4x4 Systolic LED Matrix Beveled Window + Deep 2.40 mm Self-Centering Diffuser/Baffle Register Shroud
+    #     Outer shroud wraps around the 43.2 x 43.2 mm capped led_diffuser + led_baffle sub-assembly (zero juggling!)
     diff_outer = rounded_box(
-        LED_CX - 22.3, LED_CY - 22.3, LED_CX + 22.3, LED_CY + 22.3,
-        Z_DIFFUSER_BOT - 0.4, Z_DIFFUSER_TOP + 0.2, r=1.5,
+        LED_CX - 23.0, LED_CY - 23.0, LED_CX + 23.0, LED_CY + 23.0,
+        Z_DIFFUSER_TOP - 2.40, Z_DIFFUSER_TOP + 0.2, r=1.8,
     )
     diff_pocket = rounded_box(
-        LED_CX - 21.1, LED_CY - 21.1, LED_CX + 21.1, LED_CY + 21.1,
-        Z_DIFFUSER_BOT - 1.0, Z_DIFFUSER_TOP + 0.5, r=1.0,
+        LED_CX - 21.85, LED_CY - 21.85, LED_CX + 21.85, LED_CY + 21.85,
+        Z_DIFFUSER_TOP - 2.80, Z_DIFFUSER_TOP + 0.5, r=1.2,
     )
     top = top.fuse(diff_outer.cut(diff_pocket))
     led_win = make_beveled_window_cutter(
@@ -524,28 +569,34 @@ def build_top_shell() -> Part.Shape:
     )
     top = top.cut(led_win)
 
-    # 2e. 0.96" SSD1306 OLED Beveled Viewing Window (exact 23.0 x 12.6 mm aligned to active area!)
+    # 2e. 0.96" SSD1306 OLED Beveled Viewing Window (exact 23.0 x 12.6 mm aligned to active area, 1.0 mm bevel!)
     oled_win = make_beveled_window_cutter(
         OLED_AA_CX - OLED_WIN_W * 0.5, OLED_AA_CY - OLED_WIN_H * 0.5,
         OLED_AA_CX + OLED_WIN_W * 0.5, OLED_AA_CY + OLED_WIN_H * 0.5,
-        Z_DIFFUSER_TOP - 0.5, Z_DECK_TOP, r=0.8, bevel=0.80,
+        Z_DIFFUSER_TOP - 0.5, Z_DECK_TOP, r=0.8, bevel=1.00,
     )
     top = top.cut(oled_win)
 
     # 2f. EC11 Rotary Encoder Aperture (Ø8.4 mm) + Zero-Overhang Engraved Dial Ring Groove (Ø19.4..21.0 x 0.4 mm)
-    #     Using a 0.80 mm narrow groove keeps the inner collar 100% flat on the print bed when printed face-down!
     enc_bore = Part.makeCylinder(ENC_APERTURE_D * 0.5, 10.0, Vector(ENC_X, ENC_Y, Z_DIFFUSER_TOP - 2.0))
     ring_outer = Part.makeCylinder(ENC_RING_OD * 0.5, 1.0, Vector(ENC_X, ENC_Y, Z_DECK_TOP - 0.40))
     ring_inner = Part.makeCylinder(ENC_RING_ID * 0.5, 1.2, Vector(ENC_X, ENC_Y, Z_DECK_TOP - 0.50))
     enc_ring_groove = ring_outer.cut(ring_inner)
     top = top.cut(enc_bore).cut(enc_ring_groove)
 
-    # 2g. MODE & STEP Guided Tactile Button Wells (7.8 x 7.8 mm squircles + subtle 0.4 mm chamfer)
+    # 2g. MODE & STEP Extended 6.80 mm Guided Tactile Button Chimney Block (H10 fix: tilt < 4.2 deg, zero binding!)
+    #     Prints straight upward from upside-down deck -> 100% zero supports!
+    btn_chimney = rounded_box(
+        SW_MODE_XY[0] - 5.30, SW_MODE_XY[1] - 5.30,
+        SW_STEP_XY[0] + 5.30, SW_STEP_XY[1] + 5.30,
+        BTN_GUIDE_Z0, Z_DIFFUSER_TOP + 0.2, r=2.0,
+    )
+    top = top.fuse(btn_chimney)
     for (bx, by) in (SW_MODE_XY, SW_STEP_XY):
         btn_cut = make_beveled_window_cutter(
             bx - BTN_HOLE_W * 0.5, by - BTN_HOLE_W * 0.5,
             bx + BTN_HOLE_W * 0.5, by + BTN_HOLE_W * 0.5,
-            Z_DIFFUSER_TOP - 0.5, Z_DECK_TOP, r=BTN_HOLE_R, bevel=0.40,
+            BTN_GUIDE_Z0 - 0.5, Z_DECK_TOP, r=BTN_HOLE_R, bevel=0.40,
         )
         top = top.cut(btn_cut)
 
@@ -601,35 +652,55 @@ def build_led_baffle() -> Part.Shape:
 
 def build_led_diffuser() -> Part.Shape:
     """
-    Part 4: Thin 0.75 mm Translucent/White Frosted Diffuser Sheet (41.8 x 41.8 x 0.75 mm).
-    Sandwiches cleanly between led_baffle top (Z=15.35) and Top Shell deck (Z=16.20) with 0.05 mm air gap.
+    Part 4: Fitted-Cap Translucent/White Frosted Diffuser (43.2 x 43.2 mm outer cap, 0.75 mm optical plate).
+    - Prints FLAT-FACE-DOWN (Z = 17.55 on print bed) with its 1.20 mm perimeter skirt extruding straight UP -> ZERO supports!
+    - Drops right-side-up like a fitted lid directly onto `led_baffle` (41.6 x 41.6 mm -> +0.15 mm/side fit),
+      eliminating upside-down gravity juggling during assembly!
     """
-    return rounded_box(
-        LED_CX - 20.90, LED_CY - 20.90,
-        LED_CX + 20.90, LED_CY + 20.90,
+    plate = rounded_box(
+        LED_CX - 21.60, LED_CY - 21.60,
+        LED_CX + 21.60, LED_CY + 21.60,
         Z_DIFFUSER_BOT, Z_DIFFUSER_TOP - 0.05,
-        r=0.9,
+        r=1.0,
     )
+    skirt_outer = rounded_box(
+        LED_CX - 21.60, LED_CY - 21.60,
+        LED_CX + 21.60, LED_CY + 21.60,
+        Z_DIFFUSER_BOT - 1.20, Z_DIFFUSER_BOT + 0.05,
+        r=1.0,
+    )
+    skirt_inner = rounded_box(
+        LED_CX - 20.95, LED_CY - 20.95,
+        LED_CX + 20.95, LED_CY + 20.95,
+        Z_DIFFUSER_BOT - 1.50, Z_DIFFUSER_BOT + 0.10,
+        r=0.85,
+    )
+    part = plate.fuse(skirt_outer.cut(skirt_inner))
+    try:
+        part = part.removeSplitter()
+    except Exception:
+        pass
+    return part
 
 
 def build_button_cap(cx: float, cy: float) -> Part.Shape:
     """
     Parts 5 & 6: Guided Tactile Button Plunger Cap for TS-1102-5016 (6x6x5 mm tactile switch).
-    Prints face-down (Z = 20.0 on print bed) with 100% 45-deg self-supporting transitions (ZERO supports!).
+    - Captive flange sits below Z = 13.00 mm (6.80 mm deep guide chimney -> < 4.2 deg tilt, zero bind!)
+    - Prints face-down (Z = 21.4 on print bed) with 100% 45-deg self-supporting transitions (ZERO supports!).
     """
-    # Captive flange with 0.70 mm 45-deg self-supporting chamfer toward upper cap (zero overhang when printed face-down!)
     flange = chamfered_rounded_prism(
         cx - BTN_FLANGE_W * 0.5, cy - BTN_FLANGE_W * 0.5,
         cx + BTN_FLANGE_W * 0.5, cy + BTN_FLANGE_W * 0.5,
-        14.20, 16.05, r=1.8, ch_bot=0.0, ch_top=0.70,
+        11.20, BTN_GUIDE_Z0 - 0.15, r=1.75, ch_bot=0.0, ch_top=0.70,
     )
     cap = chamfered_rounded_prism(
         cx - BTN_CAP_W * 0.5, cy - BTN_CAP_W * 0.5,
         cx + BTN_CAP_W * 0.5, cy + BTN_CAP_W * 0.5,
-        15.20, BTN_CAP_Z1, r=BTN_CAP_R, ch_bot=0.0, ch_top=0.50,
+        12.00, BTN_CAP_Z1, r=BTN_CAP_R, ch_bot=0.0, ch_top=0.50,
     )
-    stem = Part.makeCylinder(2.30, 14.40 - BTN_STEM_Z0, Vector(cx, cy, BTN_STEM_Z0))
-    gusset = Part.makeCone(2.30, 3.20, 1.50, Vector(cx, cy, 12.80))
+    stem = Part.makeCylinder(2.30, 11.40 - BTN_STEM_Z0, Vector(cx, cy, BTN_STEM_Z0))
+    gusset = Part.makeCone(2.30, 3.10, 1.20, Vector(cx, cy, 10.10))
     part = flange.fuse(cap).fuse(stem).fuse(gusset)
     try:
         part = part.removeSplitter()
@@ -640,11 +711,16 @@ def build_button_cap(cx: float, cy: float) -> Part.Shape:
 
 def build_rotary_knob() -> Part.Shape:
     """
-    Part 7: Optional Printable Ø17.5 x 13.0 mm Tactile Fluted 6 mm D-Shaft Knob for Alps EC11E18244A5.
-    Prints top-face-down (Z = 33.2 on bed) with ZERO supports!
+    Part 7: Optional Printable Ø17.5 x 12.0 mm Tactile Fluted 6 mm D-Shaft Knob for Alps EC11E18244A5.
+    - Bottom skirt sits at Z = 22.40 mm (+2.60 mm above Z_DECK_TOP = 19.80 mm -> +1.10 mm clearance even
+      at full 1.50 mm push-switch click travel!).
+    - Internal bore depth (5.75 mm -> ceiling at Z = 28.15 mm) acts as a positive depth stop against the
+      28.10 mm EC11E shaft tip so the knob cannot be over-seated onto the deck.
+    - Tightened FDM D-bore (Ø6.16 mm, 4.64 mm flat) + 3 axial 0.10 mm grip ribs eliminate wobble.
+    - Prints top-face-down (Z = 34.4 on bed) with ZERO supports!
     """
-    z0 = 20.20
-    z1 = 33.20
+    z0 = 22.40
+    z1 = 34.40
     r_outer = 8.75
 
     body_bot = Part.makeCone(r_outer - 0.6, r_outer, 0.6, Vector(ENC_X, ENC_Y, z0))
@@ -662,11 +738,18 @@ def build_rotary_knob() -> Part.Shape:
     idx_notch = rounded_box(ENC_X - 0.65, ENC_Y + 2.5, ENC_X + 0.65, ENC_Y + r_outer - 1.0, z1 - 0.55, z1 + 0.5, r=0.5)
     knob = knob.cut(idx_notch)
 
-    bore_r = 3.12
-    bore_h = 9.20
+    bore_r = 3.08   # Ø6.16 mm (+0.08 mm/side FDM fit on Ø6.00 mm metal D-shaft)
+    bore_h = 5.75   # Positive shaft-tip depth stop at Z = 28.15 mm (+0.05 mm clear of 28.10 mm shaft!)
     bore_cyl = Part.makeCylinder(bore_r, bore_h + 0.5, Vector(ENC_X, ENC_Y, z0 - 0.5))
-    d_keep_box = Part.makeBox(8.0, 4.0, bore_h + 1.0, Vector(ENC_X - 4.0, ENC_Y + 1.62, z0 - 0.6))
-    knob = knob.cut(bore_cyl.cut(d_keep_box))
+    d_keep_box = Part.makeBox(8.0, 4.0, bore_h + 1.0, Vector(ENC_X - 4.0, ENC_Y + 1.56, z0 - 0.6))
+    bore_solid = bore_cyl.cut(d_keep_box)
+    # 3 micro-crush grip ribs (0.06 mm proud along circular arc opposite the flat) for snug wobble-free FDM grip
+    for deg in (-35.0, -90.0, -145.0):
+        rx = ENC_X + (bore_r + 0.14) * math.cos(math.radians(deg))
+        ry = ENC_Y + (bore_r + 0.14) * math.sin(math.radians(deg))
+        rib = Part.makeCylinder(0.20, bore_h - 0.8, Vector(rx, ry, z0 + 0.8))
+        bore_solid = bore_solid.cut(rib)
+    knob = knob.cut(bore_solid)
     knob = knob.cut(Part.makeCone(bore_r + 0.5, bore_r, 0.8, Vector(ENC_X, ENC_Y, z0 - 0.1)))
 
     try:
@@ -693,14 +776,20 @@ def build_hardware_envelopes() -> dict[str, Part.Shape]:
     tn_s2 = Part.makeBox(3.5, 2.8, 1.8, Vector(55.5, -29.0, 14.24))
     envs["ref_tang_nano_20k"] = Part.makeCompound([tn_pcb, tn_hdr_j6, tn_hdr_j5, tn_usbc, tn_hdmi, tn_fpga, tn_s1, tn_s2])
 
-    # 2. 0.96" SSD1306 I2C OLED Module + FPC ribbon + 2x 11 mm M2 nylon standoffs
-    oled_pcb = Part.makeBox(27.30, 27.80, 1.60, Vector(60.16, -64.30, 12.60))
-    oled_hdr_sp = Part.makeBox(10.16, 2.54, 2.50, Vector(68.73, -39.77, 10.10))
-    oled_glass = Part.makeBox(26.70, 19.26, 1.45, Vector(60.46, -60.03, 14.20))
-    oled_fpc = Part.makeBox(12.0, 4.0, 0.85, Vector(OLED_CX - 6.0, -63.50, 14.20))
+    # 2. 0.96" SSD1306 I2C OLED Module + 0.80 mm foam adhesive + glass + 2.20 mm top-side soldered header pin tails + M2 standoffs
+    oled_pcb = Part.makeBox(27.30, 27.80, 1.60, Vector(60.16, -64.30, 12.64))
+    oled_hdr_sp = Part.makeBox(10.16, 2.54, 2.54, Vector(68.73, -39.77, 10.10))
+    oled_foam = Part.makeBox(25.00, 17.50, 0.80, Vector(61.31, -59.15, 14.24))
+    oled_glass = Part.makeBox(26.70, 19.26, 1.45, Vector(60.46, -60.03, 15.04))
+    oled_fpc = Part.makeBox(12.0, 4.0, 0.85, Vector(OLED_CX - 6.0, -63.50, 14.24))
+    # Real top-side soldered 1x4 header pin tails + fillets (+2.20 mm above OLED PCB top -> Z = 16.44 mm!)
+    oled_tails = [
+        Part.makeCylinder(0.75, 2.20, Vector(70.00 + i * 2.54, -38.50, 14.24))
+        for i in range(4)
+    ]
     m2_s1 = Part.makeCylinder(2.2, 11.0, Vector(M2_OLED[0][0], M2_OLED[0][1], Z_PCB_TOP))
     m2_s2 = Part.makeCylinder(2.2, 11.0, Vector(M2_OLED[1][0], M2_OLED[1][1], Z_PCB_TOP))
-    envs["ref_oled_ssd1306"] = Part.makeCompound([oled_pcb, oled_hdr_sp, oled_glass, oled_fpc, m2_s1, m2_s2])
+    envs["ref_oled_ssd1306"] = Part.makeCompound([oled_pcb, oled_hdr_sp, oled_foam, oled_glass, oled_fpc, m2_s1, m2_s2] + oled_tails)
 
     # 3. Alps EC11E18244A5 Rotary Encoder
     enc_body = Part.makeBox(11.70, 12.00, 6.50, Vector(ENC_X - 5.85, ENC_Y - 6.00, Z_PCB_TOP))
@@ -728,7 +817,7 @@ def build_hardware_envelopes() -> dict[str, Part.Shape]:
 # =============================================================================
 def orient_for_print_bed(name: str, shape: Part.Shape) -> Part.Shape:
     s = shape.copy()
-    if name in ("top_shell", "led_baffle", "btn_mode_cap", "btn_step_cap", "rotary_knob"):
+    if name in ("top_shell", "led_baffle", "led_diffuser", "btn_mode_cap", "btn_step_cap", "rotary_knob"):
         bb = s.BoundBox
         s.rotate(Vector((bb.XMin + bb.XMax) * 0.5, (bb.YMin + bb.YMax) * 0.5, (bb.ZMin + bb.ZMax) * 0.5), Vector(1, 0, 0), 180.0)
     bb = s.BoundBox
@@ -958,7 +1047,7 @@ def build_all():
             round(OUT_Y1 - OUT_Y0, 2),
             round(Z_DECK_TOP - Z_BASE_BOT, 2),
         ],
-        "overall_height_with_knob_mm": round(33.20 - Z_BASE_BOT, 2),
+        "overall_height_with_knob_mm": round(34.40 - Z_BASE_BOT, 2),
         "pcb_solids_audited": len(pcb_shapes),
         "printable_parts": part_reports,
         "interference_audit": audit,

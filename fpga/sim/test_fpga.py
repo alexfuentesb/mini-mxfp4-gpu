@@ -159,10 +159,27 @@ async def test_systolic_4x4_bit_exact(dut):
     dut._log.info("4x4 systolic array + bias + ReLU passed 50/50 randomized matmuls bit-for-bit!")
 
 
+def _expected_grb(pe_act_4b: int):
+    """Exact GRB reference matching ui_ctrl.v brightness-capped palette."""
+    neg = (pe_act_4b >> 3) & 1
+    mag = pe_act_4b & 0x7
+    if mag == 0:
+        return (2, 1, 5)
+    pos_lut = {
+        1: (4, 8, 1), 2: (8, 14, 2), 3: (12, 20, 2), 4: (18, 26, 3),
+        5: (24, 32, 4), 6: (32, 30, 5), 7: (40, 20, 6),
+    }
+    neg_lut = {
+        1: (6, 1, 8), 2: (10, 2, 12), 3: (16, 3, 18), 4: (22, 4, 24),
+        5: (28, 5, 30), 6: (34, 6, 36), 7: (40, 8, 40),
+    }
+    return neg_lut[mag] if neg else pos_lut[mag]
+
+
 @cocotb.test()
 async def test_ui_rotary_and_ws2812b(dut):
-    """Verify quadrature rotary encoder, buttons, and exact 63 MHz WS2812B LED waveform timing."""
-    # Exact 63.0 MHz clock (period 15.873 ns -> use 16 ns in sim; verify exact cycle counts!)
+    """Verify EC11E 2-edges/detent encoder, buttons, ALL 16 WS2812B-V5 LEDs (1:1 PE00..PE33), & >280us reset."""
+    # Exact 63.0 MHz clock (period 15.873 ns -> verify exact cycle counts!)
     cocotb.start_soon(Clock(dut.clk, 16, unit="ns").start())
 
     dut.rst_n.value = 0
@@ -179,8 +196,11 @@ async def test_ui_rotary_and_ws2812b(dut):
     dut.uart_digit_val.value = 0
     dut.uart_step_pulse.value = 0
 
-    # Set distinct PE activity pattern: PE0 = +7 (peak lime), PE1 = -6 (cyan), rest idle
-    pe_pattern = 0x7 | (0xE << 4)
+    # Distinct 16-PE pattern covering positive, negative, idle, and unique PE33 (0xF = peak cyan!)
+    pe_vals = [0x7, 0xE, 0x1, 0x9, 0x2, 0xA, 0x3, 0xB, 0x4, 0xC, 0x5, 0xD, 0x6, 0x0, 0x7, 0xF]
+    pe_pattern = 0
+    for idx, pv in enumerate(pe_vals):
+        pe_pattern |= (pv & 0xF) << (4 * idx)
     dut.pe_act_flat.value = pe_pattern
 
     await ClockCycles(dut.clk, 5)
@@ -188,28 +208,38 @@ async def test_ui_rotary_and_ws2812b(dut):
     dut.rst_n.value = 1
     await RisingEdge(dut.clk)
 
-    # 1. Test Rotary Encoder CW quadrature sequence: 11 -> 10 -> 00 -> 01 -> 11 (4 CW ticks -> mode 0->4)
-    cw_seq = [(1, 0), (0, 0), (0, 1), (1, 1)]
-    for ea, eb in cw_seq:
+    # 1. Verify EC11E18244A5 half-cycle detent decoding (2 Gray transitions = 1 physical detent click)
+    # 1a. Single edge (half-detent) + bounce back MUST NOT change mode!
+    for ea, eb in [(1, 0), (1, 1)]:
         await FallingEdge(dut.clk)
         dut.enc_a_i.value = ea
         dut.enc_b_i.value = eb
         await ClockCycles(dut.clk, 6)
-    assert int(dut.mode_o.value) == 4, f"Expected mode=4 after 4 CW steps, got {int(dut.mode_o.value)}"
+    assert int(dut.mode_o.value) == 0, f"Half-detent bounce changed mode to {int(dut.mode_o.value)}"
 
-    # 1 more CW step wraps 4 -> 0
-    await FallingEdge(dut.clk)
-    dut.enc_a_i.value = 1
-    dut.enc_b_i.value = 0
-    await ClockCycles(dut.clk, 6)
-    assert int(dut.mode_o.value) == 0, f"Expected wrap to mode=0, got {int(dut.mode_o.value)}"
+    # 1b. 1 physical CW detent (11 -> 10 -> 00) advances mode by exactly +1 (0 -> 1)
+    for ea, eb in [(1, 0), (0, 0)]:
+        await FallingEdge(dut.clk)
+        dut.enc_a_i.value = ea
+        dut.enc_b_i.value = eb
+        await ClockCycles(dut.clk, 6)
+    assert int(dut.mode_o.value) == 1, f"Expected mode=1 after 1 CW detent (2 edges), got {int(dut.mode_o.value)}"
 
-    # 1 CCW step wraps 0 -> 4 (10 -> 11)
-    await FallingEdge(dut.clk)
-    dut.enc_a_i.value = 1
-    dut.enc_b_i.value = 1
-    await ClockCycles(dut.clk, 6)
-    assert int(dut.mode_o.value) == 4, f"Expected CCW wrap to mode=4, got {int(dut.mode_o.value)}"
+    # 1c. 4 more CW detents (8 edges: 00->01->11, 11->10->00, 00->01->11, 11->10->00) -> 1->2->3->4->0
+    for ea, eb in [(0, 1), (1, 1), (1, 0), (0, 0), (0, 1), (1, 1), (1, 0), (0, 0)]:
+        await FallingEdge(dut.clk)
+        dut.enc_a_i.value = ea
+        dut.enc_b_i.value = eb
+        await ClockCycles(dut.clk, 6)
+    assert int(dut.mode_o.value) == 0, f"Expected wrap to mode=0 after 5 CW detents, got {int(dut.mode_o.value)}"
+
+    # 1d. 1 physical CCW detent (00 -> 10 -> 11) wraps 0 -> 4
+    for ea, eb in [(1, 0), (1, 1)]:
+        await FallingEdge(dut.clk)
+        dut.enc_a_i.value = ea
+        dut.enc_b_i.value = eb
+        await ClockCycles(dut.clk, 6)
+    assert int(dut.mode_o.value) == 4, f"Expected CCW detent wrap to mode=4, got {int(dut.mode_o.value)}"
 
     # Test BTN_STEP toggles step_mode_o
     await FallingEdge(dut.clk)
@@ -220,47 +250,119 @@ async def test_ui_rotary_and_ws2812b(dut):
     await ClockCycles(dut.clk, 20)
     assert int(dut.step_mode_o.value) == 1, "BTN_STEP failed to toggle step_mode_o"
 
-    # 2. Measure exact WS2812B serial pulse timing on led_data_o!
-    # Wait for reset low period to end and first bit pulse to start
-    for _ in range(5000):
+    # 2. Decode ALL 16 LEDs (384 bits) & verify WS2812B-V5 timings (T0H=20, T1H=40, TBIT=80, RES>=19000)!
+    for _ in range(25000):
         await RisingEdge(dut.clk)
         if int(dut.led_data_o.value) == 1:
             break
     else:
         raise AssertionError("WS2812B led_data_o never went high!")
 
-    # Decode first 24 bits (LED 0) and check exact T0H=25, T1H=50, TBIT=79 cycles!
-    bits = []
-    for bit_i in range(24):
-        hi_cyc = 0
-        lo_cyc = 0
-        # We are currently on the first cycle where led_data_o == 1
-        while int(dut.led_data_o.value) == 1:
-            hi_cyc += 1
-            await RisingEdge(dut.clk)
-            assert hi_cyc <= 60, f"WS2812B high pulse too long: {hi_cyc}"
-        while int(dut.led_data_o.value) == 0:
-            lo_cyc += 1
-            await RisingEdge(dut.clk)
-            if lo_cyc >= 60:
-                break
-        total = hi_cyc + lo_cyc
-        assert hi_cyc in (25, 50), f"Bit {bit_i}: unexpected high width {hi_cyc} cycles (exp 25 or 50)"
-        assert total == 79, f"Bit {bit_i}: unexpected total bit period {total} cycles (exp 79)"
-        bits.append(1 if hi_cyc == 50 else 0)
+    decoded_grbs = []
+    for led_i in range(16):
+        bits = []
+        for bit_i in range(24):
+            hi_cyc = 0
+            lo_cyc = 0
+            while int(dut.led_data_o.value) == 1:
+                hi_cyc += 1
+                await RisingEdge(dut.clk)
+                assert hi_cyc <= 55, f"LED {led_i} bit {bit_i}: high pulse too long ({hi_cyc})"
+            while int(dut.led_data_o.value) == 0:
+                lo_cyc += 1
+                await RisingEdge(dut.clk)
+                # Final bit of LED 15 enters >= 19,000-cycle V5 reset low period!
+                if led_i == 15 and bit_i == 23:
+                    if lo_cyc >= 20000:
+                        break
+                elif lo_cyc >= 70:
+                    break
+            assert hi_cyc in (20, 40), f"LED {led_i} bit {bit_i}: unexpected T_H={hi_cyc} (exp 20 or 40)"
+            if not (led_i == 15 and bit_i == 23):
+                total = hi_cyc + lo_cyc
+                assert total == 80, f"LED {led_i} bit {bit_i}: unexpected TBIT={total} (exp 80)"
+                assert lo_cyc in (40, 60), f"LED {led_i} bit {bit_i}: unexpected T_L={lo_cyc} (exp 40 or 60)"
+            else:
+                # Verify real WS2812B-V5 >280us reset gap: low tail of last bit + 19000 reset cycles!
+                # lo_cyc stops as soon as LED 0 bit 0 of the NEXT frame rises (or >= 19040 cycles)
+                assert lo_cyc >= 19000, f"WS2812B-V5 reset low too short: {lo_cyc} cycles (< 19000 = 301.6 us)"
+            bits.append(1 if hi_cyc == 40 else 0)
 
-    grb_val = 0
-    for b in bits:
-        grb_val = (grb_val << 1) | b
-    g = (grb_val >> 16) & 0xFF
-    r = (grb_val >> 8) & 0xFF
-    b_ch = grb_val & 0xFF
-    # PE0 = +7 -> expected peak lime G=40, R=20, B=6
-    assert (g, r, b_ch) == (40, 20, 6), f"WS2812B LED0 color mismatch: GRB=({g},{r},{b_ch})"
-    assert max(g, r, b_ch) <= 40, "Brightness safety cap violated!"
+        grb_val = 0
+        for b in bits:
+            grb_val = (grb_val << 1) | b
+        g = (grb_val >> 16) & 0xFF
+        r = (grb_val >> 8) & 0xFF
+        b_ch = grb_val & 0xFF
+        exp = _expected_grb(pe_vals[led_i])
+        assert (g, r, b_ch) == exp, f"WS2812B LED {led_i} mismatch: got {(g, r, b_ch)}, exp {exp}"
+        assert max(g, r, b_ch) <= 40, f"LED {led_i} violated 40/255 brightness cap!"
+        decoded_grbs.append((g, r, b_ch))
+
     dut._log.info(
-        f"Rotary encoder + buttons + WS2812B exact timing (T0H=25, T1H=50, TBIT=79 cyc, LED0 GRB=({g},{r},{b_ch})) PASSED!"
+        f"EC11E 2-edge detent + ALL 16 WS2812B-V5 LEDs (T0H=20, T1H=40, TBIT=80, RES>=19000 cyc, "
+        f"D1={decoded_grbs[0]}..D16={decoded_grbs[15]}) PASSED!"
     )
+
+
+@cocotb.test()
+async def test_uart_watchdog_recovery(dut):
+    """Verify uart_bridge recovers cleanly to P_SYNC0 after dropped bytes mid-frame or mid-digit."""
+    cocotb.start_soon(Clock(dut.clk, 16, unit="ns").start())
+
+    dut.rst_n.value = 0
+    dut.uart_rx_i.value = 1
+    await ClockCycles(dut.clk, 5)
+    await FallingEdge(dut.clk)
+    dut.rst_n.value = 1
+    await ClockCycles(dut.clk, 4)
+
+    async def send_b(val: int, baud_div: int = 8):
+        await FallingEdge(dut.clk)
+        dut.uart_rx_i.value = 0
+        await ClockCycles(dut.clk, baud_div)
+        for i in range(8):
+            await FallingEdge(dut.clk)
+            dut.uart_rx_i.value = (val >> i) & 1
+            await ClockCycles(dut.clk, baud_div)
+        await FallingEdge(dut.clk)
+        dut.uart_rx_i.value = 1
+        await ClockCycles(dut.clk, baud_div)
+
+    # 1. Inject truncated 0x02 frame (header + only 4 pixels out of 4096)
+    for b in (0xA5, 0x5A, 0x02, 0x11, 0x22, 0x33, 0x44):
+        await send_b(b)
+    assert int(dut.p_state.value) == 5, f"Expected parser in P_FRAME (5), got {int(dut.p_state.value)}"
+
+    # 2. Idle past RX_TIMEOUT_CYC (160) -> watchdog must reset parser cleanly to P_SYNC0!
+    await ClockCycles(dut.clk, 200)
+    assert int(dut.p_state.value) == 0, f"Watchdog failed to resync to P_SYNC0, stuck in {int(dut.p_state.value)}"
+
+    # 3. Verify normal mode command succeeds immediately and transmits 0xAC ACK
+    mode_we_seen = False
+    async def watch_mode_we():
+        nonlocal mode_we_seen
+        for _ in range(600):
+            await RisingEdge(dut.clk)
+            if int(dut.mode_we_o.value) == 1:
+                mode_we_seen = True
+                assert int(dut.mode_val_o.value) == 3
+                assert int(dut.digit_val_o.value) == 5
+                return
+
+    watcher = cocotb.start_soon(watch_mode_we())
+    for b in (0xA5, 0x5A, 0x01, 0x13, 0x05):
+        await send_b(b)
+    await watcher
+    assert mode_we_seen, "mode_we_o did not assert after watchdog recovery!"
+
+    # 4. Also verify truncated 0x05 digit packet recovers cleanly!
+    for b in (0xA5, 0x5A, 0x05, 0xAA, 0xBB):
+        await send_b(b)
+    assert int(dut.p_state.value) == 6, "Expected parser in P_DIGIT (6)"
+    await ClockCycles(dut.clk, 200)
+    assert int(dut.p_state.value) == 0, "Watchdog failed to recover from truncated P_DIGIT!"
+    dut._log.info("UART dropped-byte inter-byte watchdog recovery (P_FRAME & P_DIGIT) PASSED!")
 
 
 async def _uart_send_byte(dut, byte_val: int, baud_div: int = 8):
@@ -313,15 +415,29 @@ async def test_soc_mlp_and_hdmi_frame(tb):
     tb._log.info(f"Full 64x64 Sobel Edge frame computed on 4x4 MXFP4 RTL in {frame_cyc} cycles!")
     assert frame_cyc > 30000 and frame_cyc < 60000
 
+    # Verify VSYNC-aligned tear-free ping-pong: tensor_engine MUST pause in ST_WAIT_VSYNC (16)
+    # until HDMI VSYNC swaps vid_bank_latched to ready_out_bank (zero overwriting active bank!)
+    await ClockCycles(tb.clk_27m, 10)
+    assert int(tb.dut.u_tensor.state.value) == 16, (
+        f"Expected tensor_engine waiting in ST_WAIT_VSYNC (16), got {int(tb.dut.u_tensor.state.value)}"
+    )
+    assert int(tb.dut.u_tensor.out_fb_we.value) == 0, "out_fb_we active while waiting for VSYNC!"
+
     # Wait for one VSYNC so vid_bank_latched swaps to the freshly computed output bank, then capture 640x480!
     await RisingEdge(tb.dut.vsync_pulse)
     await ClockCycles(tb.clk_27m, 20)
+    assert int(tb.dut.vid_bank_latched.value) == int(tb.dut.ready_out_bank.value), "VSYNC failed to latch ready bank!"
+    assert int(tb.dut.u_tensor.write_bank.value) != int(tb.dut.vid_bank_latched.value), (
+        "Tear hazard: write_bank == vid_bank_latched after VSYNC!"
+    )
 
     # Arm native-speed Verilog HDMI pixel capture and wait directly on capture_done rising edge
     tb.capture_arm.value = 1
     await RisingEdge(tb.capture_done)
     await RisingEdge(tb.clk_27m)
     assert int(tb.capture_done.value) == 1, "HDMI 640x480 capture did not complete!"
+    # Verify tensor_engine NEVER wrote into the bank currently being displayed!
+    assert int(tb.dut.u_tensor.write_bank.value) != int(tb.dut.vid_bank_latched.value) or int(tb.dut.u_tensor.state.value) == 16
 
     ppm_path = Path("hdmi_raw.ppm")
     assert ppm_path.exists(), "hdmi_raw.ppm not written by tb_hdmi_capture!"
@@ -445,6 +561,13 @@ async def test_oled_ssd1306_i2c_and_preview(dut):
     await FallingEdge(dut.clk)
     dut.rst_n.value = 1
 
+    # Verify power-up wait (H2): I2C bus MUST stay completely idle for PWRUP_WAIT (64) cycles!
+    for cyc in range(60):
+        await RisingEdge(dut.clk)
+        assert int(dut.scl_oe_o.value) == 0 and int(dut.sda_oe_o.value) == 0, (
+            f"OLED drove I2C prematurely at cycle {cyc} during PWRUP_WAIT!"
+        )
+
     # Bit-level open-drain I2C bus monitor (simulates external 4.7k pull-ups: line = ~oe)
     packets = []
     cur_pkt = None
@@ -455,7 +578,7 @@ async def test_oled_ssd1306_i2c_and_preview(dut):
     prev_sda = 1
     frames = []
 
-    async def capture_until_frames(target_frames: int, max_cycles: int = 1200000):
+    async def capture_until_frames(target_frames: int, max_cycles: int = 1600000):
         nonlocal cur_pkt, in_tx, bit_cnt, cur_byte, prev_scl, prev_sda
         for _ in range(max_cycles):
             await RisingEdge(dut.clk)
@@ -519,29 +642,45 @@ async def test_oled_ssd1306_i2c_and_preview(dut):
     for idx, val in enumerate(pe_mlp):
         pe_flat2 |= (val & 0xF) << (idx * 4)
     dut.pe_act_flat_i.value = pe_flat2
-    # Realistic 10-digit scores (digit 3 wins strongly at +118!)
-    scores = [12, 8, 34, 118, 16, 42, 10, 22, 48, 28]
+    # Realistic tensor_engine UNSIGNED bar heights [8..252] — winning digit 3 is 248 (bit[7] == 1!)
+    scores = [12, 8, 52, 248, 24, 84, 16, 40, 104, 36]
     s_flat = 0
     for idx, sc in enumerate(scores):
         s_flat |= (sc & 0xFF) << (idx * 8)
     dut.mlp_scores_flat_i.value = s_flat
 
-    # Capture Frame 2 (MLP Mode)
-    await capture_until_frames(2)
+    # Capture Frame 2 (MLP Mode) and Frame 3 (triggers REINIT_FRAMES=2 flicker-free periodic refresh!)
+    await capture_until_frames(3)
 
-    # Verify Init packet + Window packet + exact 1,024-byte GDDRAM frames!
-    assert len(packets) >= 5, f"Expected >= 5 I2C packets (init + 2x(win+data)), got {len(packets)}"
+    # Verify Cold-Boot Init packet + Window packet + Periodic Flicker-Free Re-Init packet + 1,024-byte frames!
+    assert len(packets) >= 8, f"Expected >= 8 I2C packets (init + 2x(win+data) + reinit + win+data), got {len(packets)}"
     init_pkt = packets[0]
     assert init_pkt[0] == 0x78 and init_pkt[1] == 0x00, f"Bad init header: {init_pkt[:4]}"
+    assert init_pkt[2] == 0xAE, f"Cold-boot init should start with Display OFF (0xAE), got {hex(init_pkt[2])}"
     assert 0x8D in init_pkt and 0x14 in init_pkt, "Missing SSD1306 charge pump enable (0x8D 0x14)!"
     assert init_pkt[-1] == 0xAF, "Missing Display ON (0xAF) at end of init sequence!"
+
+    # Find periodic re-init packet (sent after Frame 2 because REINIT_FRAMES=2): must contain 0x8D 0x14 & 0xAF, NO 0xAE!
+    reinit_pkts = [p for p in packets[1:] if len(p) == len(init_pkt) and p[0] == 0x78 and p[1] == 0x00]
+    assert len(reinit_pkts) >= 1, "Periodic hot-plug re-init packet was never sent!"
+    assert 0xAE not in reinit_pkts[0], "Periodic re-init sent 0xAE (Display OFF) — would cause flicker!"
+    assert 0x8D in reinit_pkts[0] and 0x14 in reinit_pkts[0] and reinit_pkts[0][-1] == 0xAF
 
     win_pkt = packets[1]
     assert win_pkt == [0x78, 0x00, 0x21, 0x00, 0x7F, 0x22, 0x00, 0x07], f"Bad window reset pkt: {win_pkt}"
 
-    assert len(frames[0]) == 1024, f"Frame 0 size {len(frames[0])} != 1024"
-    assert len(frames[1]) == 1024, f"Frame 1 size {len(frames[1])} != 1024"
+    assert len(frames[0]) == 1024 and len(frames[1]) == 1024 and len(frames[2]) == 1024
     assert frames[0] != frames[1], "Conv and MLP OLED frames should differ!"
+
+    # Regression check for B4: on Page 7 of MLP frame (frames[1]), winning digit 3 (score=248, bit7=1)
+    # MUST be a full 8-row tall bar (byte == 0xFF at center column) and strictly taller than every other digit!
+    page7 = frames[1][7 * 128 : 8 * 128]
+    bar_heights = [bin(page7[d * 8 + 3]).count("1") for d in range(10)]
+    dut._log.info(f"OLED MLP Page-7 sparkline bar heights (0..9): {bar_heights}")
+    assert bar_heights[3] == 8, f"B4 REGRESSION: winning digit 3 (score=248) collapsed to height {bar_heights[3]}!"
+    assert all(bar_heights[3] > bar_heights[d] for d in range(10) if d != 3), (
+        f"Winning digit 3 not strictly tallest: {bar_heights}"
+    )
 
     # Verify non-trivial pixel density on both frames
     px0 = sum(bin(b).count("1") for b in frames[0])
@@ -552,5 +691,6 @@ async def test_oled_ssd1306_i2c_and_preview(dut):
     out_png = ROOT / "fpga" / "sim" / "oled_preview.png"
     _render_dual_oled_preview(frames[0], frames[1], out_png)
     dut._log.info(
-        f"SSD1306 I2C OLED verified (init={len(init_pkt)}B, frames=2x1024B, lit_px={px0}/{px1}) -> {out_png}"
+        f"SSD1306 I2C OLED verified (pwrup wait, init={len(init_pkt)}B, flicker-free reinit, "
+        f"sparkline={bar_heights}, lit_px={px0}/{px1}) -> {out_png}"
     )

@@ -6,8 +6,11 @@
  * (pulls LOW via *_oe_o; releases to high-Z so PCB 4.7k pull-ups pull HIGH).
  *
  * Resource & Timing Architecture:
- *   - Runs in clk_sys (63.0 MHz), Fast-Mode I2C (~375 kHz at I2C_QUARTER_DIV=42,
- *     t_BUF = 1.33 us > 1.3 us I2C Fast-Mode spec).
+ *   - Runs in clk_sys (63.0 MHz), conservative I2C (~175 kHz at I2C_QUARTER_DIV=90,
+ *     t_LOW = t_HIGH = t_BUF = 2.86 us for generous 4.7k pull-up rise-time margin).
+ *   - Waits ~100 ms (PWRUP_WAIT) after reset before initial SSD1306 config so module RC
+ *     power-on-reset settles, and periodically re-issues flicker-free init (skipping 0xAE
+ *     Display OFF) every REINIT_FRAMES frames so hot-plugged OLEDs recover automatically.
  *   - Uses 1 synchronous BSRAM font ROM (oled_font_rom.v) + 2-stage column/row
  *     pipeline (ST_DATA_PREP -> ST_DATA_RD -> ST_DATA_CAP) so combinational depth
  *     stays <= 4 LUT levels (> 100 MHz timing margin, < 500 LUTs total!).
@@ -17,8 +20,10 @@
 `default_nettype none
 
 module oled_ssd1306 #(
-    parameter integer I2C_QUARTER_DIV = 42,       // 63 MHz / (4*42) = 375 kHz I2C
-    parameter integer REFRESH_WAIT    = 1500000   // ~23.8 ms pause between frames (~20 FPS)
+    parameter integer I2C_QUARTER_DIV = 90,       // 63 MHz / (4*90) = 175 kHz I2C (generous 4.7k rise margin)
+    parameter integer REFRESH_WAIT    = 1000000,  // ~15.9 ms pause between frames (~14.5 FPS)
+    parameter integer PWRUP_WAIT      = 6300000,  // ~100 ms power-up settle before first init (override in sim)
+    parameter integer REINIT_FRAMES   = 32        // Flicker-free periodic init refresh for hot-plug recovery
 ) (
     input  wire        clk,
     input  wire        rst_n,
@@ -163,10 +168,9 @@ module oled_ssd1306 #(
                             4'd8: cur_ascii="X"; 4'd9: cur_ascii="3"; default: cur_ascii=" ";
                         endcase
                         3'd3: case (char_idx)
-                            4'd0: cur_ascii="B"; 4'd1: cur_ascii="O"; 4'd2: cur_ascii="X"; 4'd3: cur_ascii=" ";
-                            4'd4: cur_ascii="B"; 4'd5: cur_ascii="L"; 4'd6: cur_ascii="U"; 4'd7: cur_ascii="R";
-                            4'd8: cur_ascii=" "; 4'd9: cur_ascii="3"; 4'd10: cur_ascii="X"; 4'd11: cur_ascii="3";
-                            default: cur_ascii=" ";
+                            4'd0: cur_ascii="G"; 4'd1: cur_ascii="A"; 4'd2: cur_ascii="U"; 4'd3: cur_ascii="S";
+                            4'd4: cur_ascii="S"; 4'd5: cur_ascii=" "; 4'd6: cur_ascii="B"; 4'd7: cur_ascii="L";
+                            4'd8: cur_ascii="U"; 4'd9: cur_ascii="R"; default: cur_ascii=" ";
                         endcase
                         default: case (char_idx)
                             4'd0: cur_ascii="M"; 4'd1: cur_ascii="L"; 4'd2: cur_ascii="P"; 4'd3: cur_ascii=" ";
@@ -300,9 +304,8 @@ module oled_ssd1306 #(
             default: bar_raw_c = 8'd0;
         endcase
     end
-    wire [2:0] bar_thresh_c = (bar_raw_c[7] || bar_raw_c == 8'd0) ? 3'd7 :
-                              (bar_raw_c[6:4] == 3'd7)            ? 3'd0 :
-                              (3'd7 - bar_raw_c[6:4]);
+    // Unsigned 8-bit bar height [0..255] (tensor_engine outputs [8..252]) -> vertical threshold [7..0]
+    wire [2:0] bar_thresh_c = (bar_raw_c == 8'd0) ? 3'd7 : (3'd7 - bar_raw_c[7:5]);
 
     // Explicit X column decode for Right 4x4 PE grid (X=91..124 -> col 0..3 & lx 0..6)
     reg       pe_x_in_c;
@@ -581,50 +584,57 @@ module oled_ssd1306 #(
     // -------------------------------------------------------------------------
     // 5. High-Level Pipelined SSD1306 Sequencer FSM
     // -------------------------------------------------------------------------
-    localparam [4:0] ST_INIT_START  = 5'd0,
-                     ST_INIT_ADDR   = 5'd1,
-                     ST_INIT_BYTE   = 5'd2,
-                     ST_INIT_STOP   = 5'd3,
-                     ST_SNAP_BCD    = 5'd4,
-                     ST_WIN_START   = 5'd5,
-                     ST_WIN_ADDR    = 5'd6,
-                     ST_WIN_BYTE    = 5'd7,
-                     ST_WIN_STOP    = 5'd8,
-                     ST_DATA_START  = 5'd9,
-                     ST_DATA_ADDR   = 5'd10,
-                     ST_DATA_CTRL   = 5'd11,
-                     ST_DATA_PREP   = 5'd12,
-                     ST_DATA_RD     = 5'd13,
-                     ST_DATA_CAP    = 5'd14,
-                     ST_DATA_TX     = 5'd15,
-                     ST_DATA_STOP   = 5'd16,
-                     ST_WAIT_NEXT   = 5'd17;
+    localparam [4:0] ST_PWRUP_WAIT  = 5'd0,
+                     ST_INIT_START  = 5'd1,
+                     ST_INIT_ADDR   = 5'd2,
+                     ST_INIT_BYTE   = 5'd3,
+                     ST_INIT_STOP   = 5'd4,
+                     ST_SNAP_BCD    = 5'd5,
+                     ST_WIN_START   = 5'd6,
+                     ST_WIN_ADDR    = 5'd7,
+                     ST_WIN_BYTE    = 5'd8,
+                     ST_WIN_STOP    = 5'd9,
+                     ST_DATA_START  = 5'd10,
+                     ST_DATA_ADDR   = 5'd11,
+                     ST_DATA_CTRL   = 5'd12,
+                     ST_DATA_PREP   = 5'd13,
+                     ST_DATA_RD     = 5'd14,
+                     ST_DATA_CAP    = 5'd15,
+                     ST_DATA_TX     = 5'd16,
+                     ST_DATA_STOP   = 5'd17,
+                     ST_WAIT_NEXT   = 5'd18;
 
     reg [4:0]  st;
     reg        op_issued;
-    reg [21:0] wait_cnt;
+    reg [23:0] wait_cnt;
+    reg        reinit_mode;     // 0 = cold-boot init (sends 0xAE); 1 = flicker-free refresh (skips 0xAE)
+    reg [5:0]  frame_reinit_cnt;
+
+    wire [7:0] init_byte_eff = (reinit_mode && cmd_idx == 5'd1) ? 8'hA4 : init_byte;
 
     always @(posedge clk) begin
         if (!rst_n) begin
-            st             <= ST_INIT_START;
-            op_issued      <= 1'b0;
-            cmd_idx        <= 5'd0;
-            cur_page       <= 3'd0;
-            cur_col        <= 7'd0;
-            rend_row       <= 3'd0;
-            pixel_byte     <= 8'h00;
-            wait_cnt       <= 22'd0;
-            frame_sent_o   <= 1'b0;
-            i2c_do_start   <= 1'b0;
-            i2c_do_tx      <= 1'b0;
-            i2c_do_stop    <= 1'b0;
-            i2c_tx_data    <= 8'h00;
-            cur_char_off_r <= 6'd0;
-            cur_inv_r      <= 1'b0;
-            bar_thresh_r   <= 3'd7;
-            pe_x_in_r      <= 1'b0;
-            pe_c_r         <= 2'd0;
-            pe_lx_r        <= 3'd0;
+            st               <= ST_PWRUP_WAIT;
+            op_issued        <= 1'b0;
+            cmd_idx          <= 5'd0;
+            cur_page         <= 3'd0;
+            cur_col          <= 7'd0;
+            rend_row         <= 3'd0;
+            pixel_byte       <= 8'h00;
+            wait_cnt         <= PWRUP_WAIT[23:0];
+            reinit_mode      <= 1'b0;
+            frame_reinit_cnt <= 6'd0;
+            frame_sent_o     <= 1'b0;
+            i2c_do_start     <= 1'b0;
+            i2c_do_tx        <= 1'b0;
+            i2c_do_stop      <= 1'b0;
+            i2c_tx_data      <= 8'h00;
+            cur_char_off_r   <= 6'd0;
+            cur_inv_r        <= 1'b0;
+            bar_thresh_r     <= 3'd7;
+            pe_x_in_r        <= 1'b0;
+            pe_c_r           <= 2'd0;
+            pe_lx_r          <= 3'd0;
 
             s_mode   <= 3'd0; s_step <= 1'b0; s_relu <= 1'b0;
             s_dig    <= 4'd0; s_pred <= 4'd0;
@@ -640,6 +650,15 @@ module oled_ssd1306 #(
             frame_sent_o <= 1'b0;
 
             case (st)
+                ST_PWRUP_WAIT: begin
+                    if (wait_cnt == 24'd0) begin
+                        op_issued <= 1'b0;
+                        st        <= ST_INIT_START;
+                    end else begin
+                        wait_cnt <= wait_cnt - 24'd1;
+                    end
+                end
+
                 ST_INIT_START: begin
                     if (!op_issued) begin i2c_do_start <= 1'b1; op_issued <= 1'b1; end
                     else if (i2c_done) begin op_issued <= 1'b0; st <= ST_INIT_ADDR; end
@@ -651,7 +670,7 @@ module oled_ssd1306 #(
                 end
 
                 ST_INIT_BYTE: begin
-                    if (!op_issued) begin i2c_do_tx <= 1'b1; i2c_tx_data <= init_byte; op_issued <= 1'b1; end
+                    if (!op_issued) begin i2c_do_tx <= 1'b1; i2c_tx_data <= init_byte_eff; op_issued <= 1'b1; end
                     else if (i2c_done) begin
                         op_issued <= 1'b0;
                         if (cmd_idx == INIT_LEN - 1) st <= ST_INIT_STOP;
@@ -661,7 +680,12 @@ module oled_ssd1306 #(
 
                 ST_INIT_STOP: begin
                     if (!op_issued) begin i2c_do_stop <= 1'b1; op_issued <= 1'b1; end
-                    else if (i2c_done) begin op_issued <= 1'b0; st <= ST_SNAP_BCD; bcd_busy <= 1'b0; end
+                    else if (i2c_done) begin
+                        op_issued   <= 1'b0;
+                        reinit_mode <= 1'b1;
+                        st          <= ST_SNAP_BCD;
+                        bcd_busy    <= 1'b0;
+                    end
                 end
 
                 ST_SNAP_BCD: begin
@@ -798,17 +822,27 @@ module oled_ssd1306 #(
                     else if (i2c_done) begin
                         op_issued    <= 1'b0;
                         frame_sent_o <= 1'b1;
-                        wait_cnt     <= REFRESH_WAIT[21:0];
+                        wait_cnt     <= REFRESH_WAIT[23:0];
                         st           <= ST_WAIT_NEXT;
                     end
                 end
 
                 ST_WAIT_NEXT: begin
-                    if (wait_cnt == 22'd0) st <= ST_SNAP_BCD;
-                    else                   wait_cnt <= wait_cnt - 22'd1;
+                    if (wait_cnt == 24'd0) begin
+                        if (frame_reinit_cnt >= REINIT_FRAMES[5:0] - 6'd1) begin
+                            frame_reinit_cnt <= 6'd0;
+                            op_issued        <= 1'b0;
+                            st               <= ST_INIT_START; // Periodic flicker-free refresh (hot-plug safe!)
+                        end else begin
+                            frame_reinit_cnt <= frame_reinit_cnt + 6'd1;
+                            st               <= ST_SNAP_BCD;
+                        end
+                    end else begin
+                        wait_cnt <= wait_cnt - 24'd1;
+                    end
                 end
 
-                default: st <= ST_INIT_START;
+                default: st <= ST_PWRUP_WAIT;
             endcase
         end
     end

@@ -63,14 +63,22 @@ def main():
         [FPGA_RTL / "ui_ctrl.v"],
         "ui_ctrl",
         "test_ui_rotary_and_ws2812b",
-        params={"DEBOUNCE_CYCLES": 8, "WS_TRESET": 120},
+        # Keep real 63 MHz WS_TRESET=19000 (301.6 us > 280 us V5 spec) to prove exact latch timing!
+        params={"DEBOUNCE_CYCLES": 8},
+    )
+    run_suite(
+        "uart_wd",
+        [FPGA_RTL / "uart_bridge.v"],
+        "uart_bridge",
+        "test_uart_watchdog_recovery",
+        params={"BAUD_DIV": 8, "RX_TIMEOUT_CYC": 160},
     )
     run_suite(
         "oled_i2c",
         [FPGA_RTL / "oled_font_rom.v", FPGA_RTL / "oled_ssd1306.v"],
         "oled_ssd1306",
         "test_oled_ssd1306_i2c_and_preview",
-        params={"I2C_QUARTER_DIV": 2, "REFRESH_WAIT": 16},
+        params={"I2C_QUARTER_DIV": 2, "REFRESH_WAIT": 16, "PWRUP_WAIT": 64, "REINIT_FRAMES": 2},
     )
     run_suite(
         "soc_hdmi",

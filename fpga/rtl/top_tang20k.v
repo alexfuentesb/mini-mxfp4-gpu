@@ -3,12 +3,13 @@
  * Target Device: GW2AR-LV18QN88C8/I7
  *
  * Clock Tree (Single Gowin rPLL + CLKDIV):
- *   clk_27m (Pin 4) -> rPLL (IDIV=2, FBDIV=13, ODIV=4, SDIV=2):
- *       CLKOUT  = 126.0 MHz (clk_serial for OSER10 10:1 TMDS)
- *       CLKOUTD =  63.0 MHz (clk_sys for 4x4 MXFP4 tensor core, UART, UI, WS2812B)
+ *   clk_27m (Pin 4) -> rPLL (IDIV=2, FBDIV=13, ODIV=8, SDIV=2):
+ *       VCO     = 1008.0 MHz (dead-center of GW2AR-18 C8/I7 DS226 500..1250 MHz spec)
+ *       CLKOUT  =  126.0 MHz (clk_serial for OSER10 10:1 TMDS)
+ *       CLKOUTD =   63.0 MHz (clk_sys for 4x4 MXFP4 tensor core, UART, UI, WS2812B)
  *   CLKDIV("5") on clk_serial -> clk_pix = 25.2 MHz (exact 640x480 @ 60.000 Hz DVI/HDMI)
  *
- * Set SIM_MODE=1 for pure Icarus Verilog / cocotb simulation (bypasses Gowin rPLL/CLKDIV/OSER10).
+ * Set SIM_MODE=1 for pure Icarus Verilog / cocotb simulation (bypasses Gowin rPLL/CLKDIV/OSER10/TBUF).
  */
 
 `default_nettype none
@@ -17,9 +18,12 @@ module top_tang20k #(
     parameter integer SIM_MODE          = 0,
     parameter integer DEBOUNCE_CYCLES   = 20'd630000,
     parameter integer BAUD_DIV          = 16'd547,
+    parameter integer UART_TIMEOUT_CYC  = 24'd6300000,
     parameter integer SLOW_DIV          = 24'd10500000,
-    parameter integer OLED_I2C_DIV      = 42,
-    parameter integer OLED_REFRESH_WAIT = 1500000
+    parameter integer OLED_I2C_DIV      = 90,
+    parameter integer OLED_REFRESH_WAIT = 1000000,
+    parameter integer OLED_PWRUP_WAIT   = 6300000,
+    parameter integer OLED_REINIT_FRAMES = 32
 ) (
     // Onboard clock & buttons
     input  wire       clk_27m,      // Pin 4  (27 MHz XTAL)
@@ -35,15 +39,15 @@ module top_tang20k #(
     output wire [2:0] tmds_d_n,     // Pins 36, 38, 40
     // Onboard 6 diagnostic LEDs (active-low)
     output wire [5:0] led_n,        // Pins 20, 19, 18, 17, 16, 15
-    // Carrier PCB external physical UI (zero onboard conflicts!)
+    // Carrier PCB external physical UI
     input  wire       enc_a,        // Pin 73 (J5-1)
     input  wire       enc_b,        // Pin 74 (J5-2)
     input  wire       enc_sw_n,     // Pin 75 (J5-3, active-low)
     input  wire       btn_mode_n,   // Pin 27 (J5-8, active-low)
     input  wire       btn_step_n,   // Pin 28 (J5-9, active-low)
-    output wire       led_data,     // Pin 76 (J6-3, 4x4 WS2812B RGB matrix)
-    output wire       oled_scl,     // Pin 72 (J6-17, 0.96" SSD1306 I2C OLED, hw OPEN_DRAIN=ON)
-    output wire       oled_sda      // Pin 71 (J6-18, 0.96" SSD1306 I2C OLED, hw OPEN_DRAIN=ON)
+    output wire       led_data,     // Pin 76 (J6-3, 4x4 WS2812B-V5 RGB matrix)
+    output wire       oled_scl,     // Pin 72 (J6-17, 0.96" SSD1306 I2C OLED, explicit TBUF tristate)
+    output wire       oled_sda      // Pin 71 (J6-18, 0.96" SSD1306 I2C OLED, explicit TBUF tristate)
 );
 
     // -------------------------------------------------------------------------
@@ -65,9 +69,9 @@ module top_tang20k #(
                 .DYN_FBDIV_SEL  ("false"),
                 .FBDIV_SEL      (13),        // 9 * 14 = 126.0 MHz CLKOUT
                 .DYN_ODIV_SEL   ("false"),
-                .ODIV_SEL       (4),         // VCO = 504.0 MHz
+                .ODIV_SEL       (8),         // VCO = 1008.0 MHz (dead-center of 500..1250 MHz C8/I7 spec!)
                 .PSDA_SEL       ("0000"),
-                .DYN_DA_EN      ("true"),
+                .DYN_DA_EN      ("false"),
                 .DUTYDA_SEL     ("1000"),
                 .CLKOUT_FT_DIR  (1'b1),
                 .CLKOUTP_FT_DIR (1'b1),
@@ -116,20 +120,29 @@ module top_tang20k #(
     endgenerate
 
     // -------------------------------------------------------------------------
-    // 2. Clean Synchronous Resets for clk_sys and clk_pix
+    // 2. Clean Synchronized Resets & PLL Lock Synchronizers (clk_sys & clk_pix)
     // -------------------------------------------------------------------------
+    reg [1:0] rst_btn_sync  = 2'b11;
+    reg [1:0] pll_lock_sys  = 2'b00;
+    always @(posedge clk_sys) begin
+        rst_btn_sync <= {rst_btn_sync[0], rst_btn};
+        pll_lock_sys <= {pll_lock_sys[0], pll_lock};
+    end
+
     reg [3:0] por_cnt = 4'd15;
     always @(posedge clk_sys) begin
-        if (rst_btn || !pll_lock)
+        if (rst_btn_sync[1] || !pll_lock_sys[1])
             por_cnt <= 4'd15;
         else if (por_cnt != 4'd0)
             por_cnt <= por_cnt - 4'd1;
     end
     wire rst_sys_n = (por_cnt == 4'd0);
 
-    reg [1:0] rst_pix_sync;
+    reg [1:0] rst_pix_sync = 2'b11;
+    reg [1:0] pll_lock_pix = 2'b00;
     always @(posedge clk_pix) begin
         rst_pix_sync <= {rst_pix_sync[0], ~rst_sys_n};
+        pll_lock_pix <= {pll_lock_pix[0], pll_lock};
     end
     wire rst_pix = rst_pix_sync[1];
 
@@ -151,7 +164,10 @@ module top_tang20k #(
     wire [3:0]  u_dig_e2m1;
     wire        u_rx_seen;
 
-    uart_bridge #(.BAUD_DIV(BAUD_DIV)) u_uart (
+    uart_bridge #(
+        .BAUD_DIV      (BAUD_DIV),
+        .RX_TIMEOUT_CYC(UART_TIMEOUT_CYC)
+    ) u_uart (
         .clk            (clk_sys),
         .rst_n          (rst_sys_n),
         .uart_rx_i      (uart_rx),
@@ -227,7 +243,12 @@ module top_tang20k #(
     wire [79:0] mlp_scores_flat;
     wire        frame_done;
 
-    reg         vid_bank_latched;
+    reg        vid_bank_latched;
+    reg [1:0]  disp_bank_sys_sync;
+    always @(posedge clk_sys) begin
+        if (!rst_sys_n) disp_bank_sys_sync <= 2'b00;
+        else            disp_bank_sys_sync <= {disp_bank_sys_sync[0], vid_bank_latched};
+    end
 
     tensor_engine #(.SLOW_DIV(SLOW_DIV)) u_tensor (
         .clk_sys          (clk_sys),
@@ -250,6 +271,7 @@ module top_tang20k #(
         .vid_out_addr     (vid_out_addr),
         .vid_out_bank     (vid_bank_latched),
         .vid_out_data     (vid_out_data),
+        .disp_bank_ack_i  (disp_bank_sys_sync[1]),
         .ready_out_bank_o (ready_out_bank),
         .frame_cycles_o   (frame_cycles),
         .scale_a_o        (scale_a_cur),
@@ -263,62 +285,123 @@ module top_tang20k #(
     );
 
     // -------------------------------------------------------------------------
-    // 6. Clock-Domain Crossing (clk_sys -> clk_pix) & VSYNC Bank Swap
+    // 6. Toggle-Handshake Multi-Bit CDC (clk_sys -> clk_pix) & VSYNC Bank Swap
     // -------------------------------------------------------------------------
     wire [9:0] px_x, px_y;
     wire       de_w;
     wire       vsync_pulse;
     wire [7:0] hud_r, hud_g, hud_b;
 
-    reg [1:0]  cdc_bank, cdc_uart, cdc_step, cdc_relu, cdc_sat, cdc_nan;
-    reg [2:0]  cdc_mode_s1, cdc_mode_s2;
-    reg [3:0]  cdc_dig_s1, cdc_dig_s2;
-    reg [3:0]  cdc_enc_s1, cdc_enc_s2;
-    reg [3:0]  cdc_pred_s1, cdc_pred_s2;
-    reg [7:0]  cdc_sa_s1, cdc_sa_s2;
-    reg [7:0]  cdc_sw_s1, cdc_sw_s2;
-    reg [23:0] cdc_cyc_s1, cdc_cyc_s2;
-    reg [63:0] cdc_pe_s1, cdc_pe_s2;
-    reg [79:0] cdc_scr_s1, cdc_scr_s2;
+    // 2-phase req/ack toggle handshake guarantees snap_* registers are 100% static
+    // while clk_pix captures them — zero multi-bit bus tearing across clock domains!
+    reg        cdc_req_tog;
+    reg        cdc_ack_tog;
+    reg [1:0]  cdc_ack_sys_sync;
+    reg [1:0]  cdc_req_pix_sync;
+
+    reg        snap_uart, snap_step, snap_relu, snap_sat, snap_nan;
+    reg [2:0]  snap_mode;
+    reg [3:0]  snap_dig, snap_enc, snap_pred;
+    reg [7:0]  snap_sa, snap_sw;
+    reg [23:0] snap_cyc;
+    reg [63:0] snap_pe;
+    reg [79:0] snap_scr;
+
+    always @(posedge clk_sys) begin
+        if (!rst_sys_n) begin
+            cdc_req_tog      <= 1'b0;
+            cdc_ack_sys_sync <= 2'b00;
+            snap_uart        <= 1'b0;
+            snap_step        <= 1'b0;
+            snap_relu        <= 1'b1;
+            snap_sat         <= 1'b0;
+            snap_nan         <= 1'b0;
+            snap_mode        <= 3'd0;
+            snap_dig         <= 4'd0;
+            snap_enc         <= 4'd0;
+            snap_pred        <= 4'd0;
+            snap_sa          <= 8'd133;
+            snap_sw          <= 8'd125;
+            snap_cyc         <= 24'd0;
+            snap_pe          <= 64'd0;
+            snap_scr         <= 80'd0;
+        end else begin
+            cdc_ack_sys_sync <= {cdc_ack_sys_sync[0], cdc_ack_tog};
+            if (cdc_req_tog == cdc_ack_sys_sync[1]) begin
+                snap_uart   <= u_rx_seen;
+                snap_step   <= ui_step_mode;
+                snap_relu   <= ui_relu_en;
+                snap_sat    <= sat_latch;
+                snap_nan    <= nan_latch;
+                snap_mode   <= ui_mode;
+                snap_dig    <= ui_digit_sel;
+                snap_enc    <= ui_enc_pos;
+                snap_pred   <= mlp_pred;
+                snap_sa     <= scale_a_cur;
+                snap_sw     <= scale_w_cur;
+                snap_cyc    <= frame_cycles;
+                snap_pe     <= pe_act_flat;
+                snap_scr    <= mlp_scores_flat;
+                cdc_req_tog <= ~cdc_req_tog;
+            end
+        end
+    end
+
+    reg [1:0]  cdc_bank;
+    reg        pix_uart, pix_step, pix_relu, pix_sat, pix_nan;
+    reg [2:0]  pix_mode;
+    reg [3:0]  pix_dig, pix_enc, pix_pred;
+    reg [7:0]  pix_sa, pix_sw;
+    reg [23:0] pix_cyc;
+    reg [63:0] pix_pe_hold, pix_pe_disp;
+    reg [79:0] pix_scr;
 
     always @(posedge clk_pix) begin
         if (rst_pix) begin
             cdc_bank         <= 2'b00;
-            cdc_uart         <= 2'b00;
-            cdc_step         <= 2'b00;
-            cdc_relu         <= 2'b11;
-            cdc_sat          <= 2'b00;
-            cdc_nan          <= 2'b00;
-            cdc_mode_s1      <= 3'd0;  cdc_mode_s2 <= 3'd0;
-            cdc_dig_s1       <= 4'd0;  cdc_dig_s2  <= 4'd0;
-            cdc_enc_s1       <= 4'd0;  cdc_enc_s2  <= 4'd0;
-            cdc_pred_s1      <= 4'd0;  cdc_pred_s2 <= 4'd0;
-            cdc_sa_s1        <= 8'd133; cdc_sa_s2  <= 8'd133;
-            cdc_sw_s1        <= 8'd125; cdc_sw_s2  <= 8'd125;
-            cdc_cyc_s1       <= 24'd0; cdc_cyc_s2  <= 24'd0;
-            cdc_pe_s1        <= 64'd0; cdc_pe_s2   <= 64'd0;
-            cdc_scr_s1       <= 80'd0; cdc_scr_s2  <= 80'd0;
+            cdc_req_pix_sync <= 2'b00;
+            cdc_ack_tog      <= 1'b0;
+            pix_uart         <= 1'b0;
+            pix_step         <= 1'b0;
+            pix_relu         <= 1'b1;
+            pix_sat          <= 1'b0;
+            pix_nan          <= 1'b0;
+            pix_mode         <= 3'd0;
+            pix_dig          <= 4'd0;
+            pix_enc          <= 4'd0;
+            pix_pred         <= 4'd0;
+            pix_sa           <= 8'd133;
+            pix_sw           <= 8'd125;
+            pix_cyc          <= 24'd0;
+            pix_pe_hold      <= 64'd0;
+            pix_pe_disp      <= 64'd0;
+            pix_scr          <= 80'd0;
             vid_bank_latched <= 1'b0;
         end else begin
-            cdc_bank    <= {cdc_bank[0], ready_out_bank};
-            cdc_uart    <= {cdc_uart[0], u_rx_seen};
-            cdc_step    <= {cdc_step[0], ui_step_mode};
-            cdc_relu    <= {cdc_relu[0], ui_relu_en};
-            cdc_sat     <= {cdc_sat[0],  sat_latch};
-            cdc_nan     <= {cdc_nan[0],  nan_latch};
-            cdc_mode_s1 <= ui_mode;         cdc_mode_s2 <= cdc_mode_s1;
-            cdc_dig_s1  <= ui_digit_sel;    cdc_dig_s2  <= cdc_dig_s1;
-            cdc_enc_s1  <= ui_enc_pos;      cdc_enc_s2  <= cdc_enc_s1;
-            cdc_pred_s1 <= mlp_pred;        cdc_pred_s2 <= cdc_pred_s1;
-            cdc_sa_s1   <= scale_a_cur;     cdc_sa_s2   <= cdc_sa_s1;
-            cdc_sw_s1   <= scale_w_cur;     cdc_sw_s2   <= cdc_sw_s1;
-            cdc_cyc_s1  <= frame_cycles;    cdc_cyc_s2  <= cdc_cyc_s1;
-            cdc_pe_s1   <= pe_act_flat;
-            cdc_scr_s1  <= mlp_scores_flat; cdc_scr_s2  <= cdc_scr_s1;
+            cdc_bank         <= {cdc_bank[0], ready_out_bank};
+            cdc_req_pix_sync <= {cdc_req_pix_sync[0], cdc_req_tog};
+
+            if (cdc_req_pix_sync[1] != cdc_ack_tog) begin
+                pix_uart    <= snap_uart;
+                pix_step    <= snap_step;
+                pix_relu    <= snap_relu;
+                pix_sat     <= snap_sat;
+                pix_nan     <= snap_nan;
+                pix_mode    <= snap_mode;
+                pix_dig     <= snap_dig;
+                pix_enc     <= snap_enc;
+                pix_pred    <= snap_pred;
+                pix_sa      <= snap_sa;
+                pix_sw      <= snap_sw;
+                pix_cyc     <= snap_cyc;
+                pix_pe_hold <= snap_pe;
+                pix_scr     <= snap_scr;
+                cdc_ack_tog <= cdc_req_pix_sync[1];
+            end
 
             if (vsync_pulse) begin
                 vid_bank_latched <= cdc_bank[1];
-                cdc_pe_s2        <= cdc_pe_s1;
+                pix_pe_disp      <= pix_pe_hold;
             end
         end
     end
@@ -335,21 +418,21 @@ module top_tang20k #(
         .vid_in_data      (vid_in_data),
         .vid_out_addr     (vid_out_addr),
         .vid_out_data     (vid_out_data),
-        .pll_locked       (pll_lock),
-        .uart_rx_seen     (cdc_uart[1]),
-        .mode_i           (cdc_mode_s2),
-        .step_mode_i      (cdc_step[1]),
-        .relu_en_i        (cdc_relu[1]),
-        .digit_sel_i      (cdc_dig_s2),
-        .enc_pos_i        (cdc_enc_s2),
-        .frame_cycles_i   (cdc_cyc_s2),
-        .scale_a_i        (cdc_sa_s2),
-        .scale_w_i        (cdc_sw_s2),
-        .sat_flag_i       (cdc_sat[1]),
-        .nan_flag_i       (cdc_nan[1]),
-        .pe_act_flat_i    (cdc_pe_s2),
-        .mlp_pred_i       (cdc_pred_s2),
-        .mlp_scores_flat_i(cdc_scr_s2),
+        .pll_locked       (pll_lock_pix[1]),
+        .uart_rx_seen     (pix_uart),
+        .mode_i           (pix_mode),
+        .step_mode_i      (pix_step),
+        .relu_en_i        (pix_relu),
+        .digit_sel_i      (pix_dig),
+        .enc_pos_i        (pix_enc),
+        .frame_cycles_i   (pix_cyc),
+        .scale_a_i        (pix_sa),
+        .scale_w_i        (pix_sw),
+        .sat_flag_i       (pix_sat),
+        .nan_flag_i       (pix_nan),
+        .pe_act_flat_i    (pix_pe_disp),
+        .mlp_pred_i       (pix_pred),
+        .mlp_scores_flat_i(pix_scr),
         .r_o              (hud_r),
         .g_o              (hud_g),
         .b_o              (hud_b)
@@ -381,7 +464,9 @@ module top_tang20k #(
 
     oled_ssd1306 #(
         .I2C_QUARTER_DIV(OLED_I2C_DIV),
-        .REFRESH_WAIT   (OLED_REFRESH_WAIT)
+        .REFRESH_WAIT   (OLED_REFRESH_WAIT),
+        .PWRUP_WAIT     (OLED_PWRUP_WAIT),
+        .REINIT_FRAMES  (OLED_REINIT_FRAMES)
     ) u_oled (
         .clk              (clk_sys),
         .rst_n            (rst_sys_n),
@@ -403,12 +488,19 @@ module top_tang20k #(
         .frame_sent_o     (oled_frame_sent)
     );
 
-    // True hardware open-drain I2C outputs:
-    //   - On Gowin silicon: OBUF configured with OPEN_DRAIN=ON in tangnano20k.cst
-    //     (logic 0 pulls LOW via N-FET; logic 1 disables P-FET -> external 4.7k pull-ups pull HIGH).
-    //   - In SIM_MODE=1: explicit 1'b0 / 1'bz open-drain for testbench pullup() verification.
-    assign oled_scl = (SIM_MODE != 0) ? (oled_scl_oe ? 1'b0 : 1'bz) : ~oled_scl_oe;
-    assign oled_sda = (SIM_MODE != 0) ? (oled_sda_oe ? 1'b0 : 1'bz) : ~oled_sda_oe;
+    // Explicit hardware tristate open-drain I2C outputs:
+    //   - On Gowin silicon: native TBUF primitive (OEN is active-low: OEN=0 drives 0 LOW; OEN=1 is High-Z,
+    //     so external 4.7k pull-ups pull HIGH with zero dependence on Apicula OPEN_DRAIN=ON fuse sharing!).
+    //   - In SIM_MODE=1: Verilog 1'b0 / 1'bz open-drain for testbench pullup() verification.
+    generate
+        if (SIM_MODE == 0) begin : gen_oled_tbuf
+            TBUF u_oled_scl_tbuf (.O(oled_scl), .I(1'b0), .OEN(~oled_scl_oe));
+            TBUF u_oled_sda_tbuf (.O(oled_sda), .I(1'b0), .OEN(~oled_sda_oe));
+        end else begin : gen_oled_sim
+            assign oled_scl = oled_scl_oe ? 1'b0 : 1'bz;
+            assign oled_sda = oled_sda_oe ? 1'b0 : 1'bz;
+        end
+    endgenerate
 
     // -------------------------------------------------------------------------
     // 9. Onboard Diagnostic LEDs

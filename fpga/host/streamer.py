@@ -34,6 +34,17 @@ MODES = {
 }
 
 
+def parse_mode_arg(raw: str) -> int:
+    key = raw.strip().lower()
+    if key in MODES:
+        return MODES[key]
+    if key.isdigit() and 0 <= int(key) <= 4:
+        return int(key)
+    raise argparse.ArgumentTypeError(
+        f"invalid mode {raw!r} (choose from {', '.join(MODES.keys())} or 0..4)"
+    )
+
+
 def build_mode_packet(mode: int, step_mode: bool = False, relu: bool = True, digit: int = 0) -> bytes:
     cfg = (mode & 0x7) | ((1 if step_mode else 0) << 3) | ((1 if relu else 0) << 4)
     return MAGIC + bytes([0x01, cfg, digit & 0xF])
@@ -127,7 +138,7 @@ def main():
     parser = argparse.ArgumentParser(description="Stream live frames & commands to Tang Nano 20K MXFP4 Tensor SoC")
     parser.add_argument("--port", type=str, default=None, help="Serial port (e.g. COM4, /dev/ttyUSB1)")
     parser.add_argument("--baud", type=int, default=115200, help="UART baud rate (default: 115200)")
-    parser.add_argument("--mode", choices=list(MODES.keys()), default="sobel", help="Compute mode")
+    parser.add_argument("--mode", type=parse_mode_arg, default=0, help="Compute mode: sobel|sharpen|emboss|blur|mlp or 0..4")
     parser.add_argument("--digit", type=int, default=0, help="MLP test digit 0..9 (for --mode mlp)")
     parser.add_argument("--step-mode", action="store_true", help="Enable slow-motion systolic step mode")
     parser.add_argument("--no-relu", action="store_true", help="Disable hardware ReLU")
@@ -141,7 +152,7 @@ def main():
     ser = open_transport(args.port, args.baud, args.mock)
     try:
         mode_pkt = build_mode_packet(
-            MODES[args.mode],
+            args.mode,
             step_mode=args.step_mode,
             relu=not args.no_relu,
             digit=args.digit,
