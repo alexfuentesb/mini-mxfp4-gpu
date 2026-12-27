@@ -1,0 +1,193 @@
+{
+  "enclosure_outer_dims_mm": [
+    105.0,
+    101.0,
+    25.4
+  ],
+  "overall_height_with_knob_mm": 40.2,
+  "pcb_solids_audited": 58,
+  "printable_parts": [
+    {
+      "name": "base_tray",
+      "valid_brep": true,
+      "volume_mm3": 43986.96,
+      "print_bed_size_mm": [
+        105.0,
+        101.0,
+        21.5
+      ],
+      "triangles": 8744,
+      "is_solid_watertight": true,
+      "has_non_manifolds": false,
+      "self_intersections": false,
+      "stl_bytes": 437284,
+      "threemf_bytes": 80981
+    },
+    {
+      "name": "top_shell",
+      "valid_brep": true,
+      "volume_mm3": 16690.24,
+      "print_bed_size_mm": [
+        105.0,
+        63.9,
+        16.75
+      ],
+      "triangles": 14294,
+      "is_solid_watertight": true,
+      "has_non_manifolds": false,
+      "self_intersections": false,
+      "stl_bytes": 714784,
+      "threemf_bytes": 137738
+    },
+    {
+      "name": "led_baffle",
+      "valid_brep": true,
+      "volume_mm3": 7388.1,
+      "print_bed_size_mm": [
+        41.6,
+        41.6,
+        13.7
+      ],
+      "triangles": 4716,
+      "is_solid_watertight": true,
+      "has_non_manifolds": false,
+      "self_intersections": false,
+      "stl_bytes": 235884,
+      "threemf_bytes": 41404
+    },
+    {
+      "name": "led_diffuser",
+      "valid_brep": true,
+      "volume_mm3": 1309.91,
+      "print_bed_size_mm": [
+        41.8,
+        41.8,
+        0.75
+      ],
+      "triangles": 268,
+      "is_solid_watertight": true,
+      "has_non_manifolds": false,
+      "self_intersections": false,
+      "stl_bytes": 13484,
+      "threemf_bytes": 3185
+    },
+    {
+      "name": "btn_mode_cap",
+      "valid_brep": true,
+      "volume_mm3": 447.55,
+      "print_bed_size_mm": [
+        8.6,
+        8.6,
+        13.0
+      ],
+      "triangles": 1542,
+      "is_solid_watertight": true,
+      "has_non_manifolds": false,
+      "self_intersections": false,
+      "stl_bytes": 77184,
+      "threemf_bytes": 15169
+    },
+    {
+      "name": "btn_step_cap",
+      "valid_brep": true,
+      "volume_mm3": 447.55,
+      "print_bed_size_mm": [
+        8.6,
+        8.6,
+        13.0
+      ],
+      "triangles": 1542,
+      "is_solid_watertight": true,
+      "has_non_manifolds": false,
+      "self_intersections": false,
+      "stl_bytes": 77184,
+      "threemf_bytes": 15171
+    },
+    {
+      "name": "rotary_knob",
+      "valid_brep": true,
+      "volume_mm3": 2754.83,
+      "print_bed_size_mm": [
+        17.5,
+        17.5,
+        13.0
+      ],
+      "triangles": 3814,
+      "is_solid_watertight": true,
+      "has_non_manifolds": false,
+      "self_intersections": false,
+      "stl_bytes": 190784,
+      "threemf_bytes": 36479
+    }
+  ],
+  "interference_audit": {
+    "interference_free": true,
+    "enclosure_and_envelope_collisions": [],
+    "real_pcb_step_collisions": [],
+    "key_clearances_mm": {
+      "base_tray <-> top_shell": 0.15,
+      "base_tray <-> led_baffle": 2.995,
+      "base_tray <-> led_diffuser": 9.5,
+      "base_tray <-> btn_mode_cap": 11.5,
+      "base_tray <-> btn_step_cap": 6.442,
+      "base_tray <-> rotary_knob": 13.932,
+      "top_shell <-> led_baffle": 0.3,
+      "top_shell <-> led_diffuser": 0.05,
+      "top_shell <-> btn_mode_cap": 0.201,
+      "top_shell <-> btn_step_cap": 0.201,
+      "top_shell <-> rotary_knob": 1.8,
+      "led_baffle <-> led_diffuser": 0.05,
+      "led_baffle <-> btn_mode_cap": 24.9,
+      "led_baffle <-> btn_step_cap": 35.4,
+      "led_baffle <-> rotary_knob": 6.01,
+      "led_diffuser <-> btn_mode_cap": 24.8,
+      "led_diffuser <-> btn_step_cap": 35.3,
+      "led_diffuser <-> rotary_knob": 5.32,
+      "btn_mode_cap <-> btn_step_cap": 1.9,
+      "btn_mode_cap <-> rotary_knob": 5.312,
+      "btn_step_cap <-> rotary_knob": 15.704,
+      "base_tray <-> ref_tang_nano_20k": 2.42,
+      "base_tray <-> ref_oled_ssd1306": 6.1,
+      "base_tray <-> ref_ec11e_encoder": 6.1,
+      "base_tray <-> ref_tactile_switches": 6.1,
+      "base_tray <-> ref_usbc_plug_boot": 3.42,
+      "base_tray <-> ref_hdmi_plug_boot": 2.69,
+      "top_shell <-> ref_tang_nano_20k": 0.89,
+      "top_shell <-> ref_oled_ssd1306": 0.55,
+      "top_shell <-> ref_ec11e_encoder": 1.2,
+      "top_shell <-> ref_tactile_switches": 7.245,
+      "top_shell <-> ref_usbc_plug_boot": 5.57,
+      "top_shell <-> ref_hdmi_plug_boot": 2.544,
+      "led_baffle <-> ref_tang_nano_20k": 10.49,
+      "led_baffle <-> ref_oled_ssd1306": 10.41,
+      "led_baffle <-> ref_ec11e_encoder": 5.85,
+      "led_baffle <-> ref_tactile_switches": 26.2,
+      "led_baffle <-> ref_usbc_plug_boot": 15.17,
+      "led_baffle <-> ref_hdmi_plug_boot": 53.946,
+      "led_diffuser <-> ref_tang_nano_20k": 10.614,
+      "led_diffuser <-> ref_oled_ssd1306": 10.683,
+      "led_diffuser <-> ref_ec11e_encoder": 8.106,
+      "led_diffuser <-> ref_tactile_switches": 28.059,
+      "led_diffuser <-> ref_usbc_plug_boot": 15.07,
+      "led_diffuser <-> ref_hdmi_plug_boot": 53.846,
+      "btn_mode_cap <-> ref_tang_nano_20k": 38.022,
+      "btn_mode_cap <-> ref_oled_ssd1306": 6.4,
+      "btn_mode_cap <-> ref_ec11e_encoder": 9.35,
+      "btn_mode_cap <-> ref_tactile_switches": 0.4,
+      "btn_mode_cap <-> ref_usbc_plug_boot": 54.983,
+      "btn_mode_cap <-> ref_hdmi_plug_boot": 44.262,
+      "btn_step_cap <-> ref_tang_nano_20k": 38.022,
+      "btn_step_cap <-> ref_oled_ssd1306": 6.4,
+      "btn_step_cap <-> ref_ec11e_encoder": 18.864,
+      "btn_step_cap <-> ref_tactile_switches": 0.4,
+      "btn_step_cap <-> ref_usbc_plug_boot": 61.94,
+      "btn_step_cap <-> ref_hdmi_plug_boot": 40.333,
+      "rotary_knob <-> ref_tang_nano_20k": 35.806,
+      "rotary_knob <-> ref_oled_ssd1306": 7.239,
+      "rotary_knob <-> ref_ec11e_encoder": 0.12,
+      "rotary_knob <-> ref_tactile_switches": 15.611,
+      "rotary_knob <-> ref_usbc_plug_boot": 43.92,
+      "rotary_knob <-> ref_hdmi_plug_boot": 52.224
+    }
+  }
+}
